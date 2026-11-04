@@ -54,14 +54,28 @@ export function PresenceHeartbeat({ state }: { state: string }) {
       }
     };
     void beat();
-    const timer = setInterval(beat, HEARTBEAT_SECONDS * 1000);
+    // The clock runs in a small background worker: browsers slow down timers
+    // on hidden tabs far less there than on the page itself.
+    let worker: Worker | null = null;
+    let timer: ReturnType<typeof setInterval> | null = null;
+    try {
+      const url = URL.createObjectURL(new Blob([`setInterval(() => postMessage(0), ${HEARTBEAT_SECONDS * 1000});`], { type: "text/javascript" }));
+      worker = new Worker(url);
+      URL.revokeObjectURL(url);
+      worker.onmessage = () => void beat();
+    } catch {
+      timer = setInterval(beat, HEARTBEAT_SECONDS * 1000);
+    }
     const onVisible = () => {
       if (document.visibilityState === "visible") void beat();
     };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("online", onVisible);
+    window.addEventListener("focus", onVisible);
     return () => {
-      clearInterval(timer);
+      worker?.terminate();
+      if (timer) clearInterval(timer);
+      window.removeEventListener("focus", onVisible);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("online", onVisible);
     };

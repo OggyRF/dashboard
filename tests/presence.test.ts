@@ -85,7 +85,7 @@ describe("laptop closed, asleep or off", () => {
     await recordEvent(u, "LOGIN", null, at("09:00"));
     const today = await getToday(u, new Date(at("09:00").getTime() + 3 * 60_000));
     expect(today.summary.state).toBe("WORKING");
-    expect((await getToday(u, at("09:04"))).summary.state).toBe("LOGGED_OUT");
+    expect((await getToday(u, at("09:11"))).summary.state).toBe("LOGGED_OUT");
   });
 
   it("does not stop anyone during a break, and Resume restarts the clock", async () => {

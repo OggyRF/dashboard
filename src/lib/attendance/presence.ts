@@ -4,10 +4,13 @@
 // tab closed) the session is stopped at the last signal.
 
 export const HEARTBEAT_SECONDS = 60;
-// A session with no signal for this long is stopped. Missed signals in a
-// background tab can be up to a minute late, so this leaves some slack; the
-// stop is recorded at the last signal, so the slack is never counted as work.
-export const IDLE_STOP_MINUTES = 3;
+// A session with no signal for this long is stopped. Browsers slow down or
+// briefly pause a dashboard left in a background tab or behind another
+// window (Chrome, Edge, Safari, battery saver), so signals can arrive several
+// minutes apart even though the laptop is on. 3 minutes logged people out
+// while they worked in other tabs (Aarif, 4 Nov 2026). The stop is recorded
+// at the last signal, so the slack is never counted as work.
+export const IDLE_STOP_MINUTES = 10;
 
 export const IDLE_STOP_NOTE = "Stopped automatically: no signal from the laptop (lid closed, asleep, switched off or dashboard closed).";
 
