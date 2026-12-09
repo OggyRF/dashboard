@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { formatDateTime } from "@/lib/time";
+import { CalendarDays, Clock3 } from "lucide-react";
 import { AttendanceTabs } from "../tabs";
 import { AttendanceRefresh } from "@/components/attendance-refresh";
 import { MonthNav } from "@/components/month-nav";
@@ -20,7 +22,8 @@ const STATUS_STYLE = {
 function range(r: { fromDate: Date; toDate: Date; halfDay: boolean }) {
   const from = keyFromDbDate(r.fromDate);
   const to = keyFromDbDate(r.toDate);
-  return from === to ? `${formatDayKey(from)}${r.halfDay ? " (half day)" : ""}` : `${formatDayKey(from)} – ${formatDayKey(to)}`;
+  const format = (key:string) => formatDayKey(key,{day:"numeric",month:"short",year:"numeric"});
+  return from === to ? `${format(from)}${r.halfDay ? " (half day)" : ""}` : `${format(from)} – ${format(to)}`;
 }
 
 export default async function LeavePage({ searchParams }: PageProps<"/attendance/leave">) {
@@ -50,19 +53,17 @@ export default async function LeavePage({ searchParams }: PageProps<"/attendance
       </div>
 
       {owner && (
-        <section className="card p-0">
-          <h2 className="border-b border-border px-4 py-3 font-semibold">Waiting for approval ({pending.length})</h2>
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-semibold text-lg">Waiting for approval <span className="ml-1 text-sm text-muted">({pending.length})</span></h2><p className="text-xs text-muted">Review each request before making a decision.</p></div><span className="text-xs text-muted">Shared owner approval queue</span></div>
           {pending.length === 0 ? (
-            <p className="px-4 py-4 text-sm text-muted">Nothing waiting.</p>
+            <p className="card p-4 text-sm text-muted">You’re all caught up. No requests waiting.</p>
           ) : (
-            <ul className="divide-y divide-border">
+            <ul className="space-y-3">
               {pending.map((r) => (
-                <li key={r.id} className="space-y-2 px-4 py-3">
-                  <div className="text-sm">
-                    <span className="font-medium">{r.user.name}</span> · {LEAVE_TYPE_LABELS[r.type]} · {range(r)} ·{" "}
-                    <span className="text-muted">{Number(r.days)} working day{Number(r.days) === 1 ? "" : "s"}</span>
-                    <div className="text-muted">“{r.reason}”</div>
-                  </div>
+                <li key={r.id} className="card space-y-4 p-4 sm:p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand/10 font-semibold text-brand" aria-hidden="true">{r.user.name.split(/\s+/).slice(0,2).map(s=>s[0]).join("").toUpperCase()}</span><div><h3 className="font-semibold">{r.user.name}</h3><p className="text-xs text-muted">{LEAVE_TYPE_LABELS[r.type]} leave · Requested {formatDateTime(r.createdAt)}</p></div></div><span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">Pending approval</span></div>
+                  <div className="grid gap-3 rounded-xl border border-border bg-background/50 p-3 sm:grid-cols-[2fr_1fr]"><div className="flex items-start gap-2"><CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-muted"/><div><p className="text-xs text-muted">Leave dates</p><p className="mt-1 text-sm font-semibold">{range(r)}</p></div></div><div className="flex items-start gap-2"><Clock3 className="mt-0.5 h-4 w-4 shrink-0 text-muted"/><div><p className="text-xs text-muted">Duration</p><p className="mt-1 text-sm font-semibold">{Number(r.days)} working day{Number(r.days)===1?"":"s"}</p></div></div></div>
+                  <div><h4 className="mb-2 text-xs font-semibold text-muted">Reason for leave</h4><div className="max-w-4xl whitespace-pre-wrap break-words rounded-lg bg-background/60 px-4 py-3 text-sm leading-relaxed">{r.reason}</div></div>
                   {r.userId === user.id ? <p className="text-xs text-muted">Your own request: the other owner decides it.</p> : <DecideLeave id={r.id} />}
                 </li>
               ))}
@@ -105,7 +106,7 @@ function RequestTable({ rows, cancelFrom, showName }: { rows: Row[]; cancelFrom?
             <td className="px-4 py-2 tabular-nums">{Number(r.days)} d</td>
             <td className="px-4 py-2">
               <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[r.status]}`}>{r.status.charAt(0) + r.status.slice(1).toLowerCase()}</span>
-              {r.decidedBy && <span className="ml-2 text-xs text-muted">by {r.decidedBy.name}{r.decidedAt ? ` · ${formatDayKey(istDateKey(r.decidedAt))}` : ""}{r.decisionNote ? `: “${r.decisionNote}”` : ""}</span>}
+              {r.decidedBy && <span className="ml-2 text-xs text-muted">by {r.decidedBy.name}{r.decidedAt ? ` · ${formatDateTime(r.decidedAt)}` : ""}{r.decisionNote ? `: “${r.decisionNote}”` : ""}</span>}
             </td>
             <td className="px-4 py-2 text-right">{cancelFrom && canCancelLeave(r, cancelFrom) && <CancelLeave id={r.id} />}</td>
           </tr>

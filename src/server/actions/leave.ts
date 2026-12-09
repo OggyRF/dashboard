@@ -42,7 +42,9 @@ export async function cancelLeaveAction(_s: ActionResult, formData: FormData): P
 
 export async function decideLeaveAction(_s: ActionResult, formData: FormData): Promise<ActionResult> {
   const user = await requireUser();
-  const approve = formData.get("decision") === "approve";
+  const decision = formData.get("decision");
+  if (decision !== "approve" && decision !== "reject") return { error: "Choose approve or reject." };
+  const approve = decision === "approve";
   try {
     await decideLeave(user, String(formData.get("id")), { approve, note: String(formData.get("note") ?? "") || undefined }, (await requestMeta()).ip);
   } catch (e) {

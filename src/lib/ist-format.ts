@@ -8,12 +8,12 @@ function ist(date: Date | string) {
   return new Date(new Date(date).getTime() + IST_OFFSET_MS);
 }
 
-// "04:05 pm"
-export function istClock(date: Date | string) {
+// "4:05 PM" (optional seconds for the live clock)
+export function istClock(date: Date | string, seconds = false) {
   const d = ist(date);
   const h = d.getUTCHours();
   const hour = h % 12 || 12;
-  return `${String(hour).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
+  return `${hour}:${String(d.getUTCMinutes()).padStart(2, "0")}${seconds?":"+String(d.getUTCSeconds()).padStart(2,"0"):""} ${h < 12 ? "AM" : "PM"}`;
 }
 
 // "Tuesday, 6 Oct"
@@ -22,7 +22,7 @@ export function istDayLabel(date: Date | string) {
   return `${WEEKDAYS[d.getUTCDay()]}, ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
 }
 
-// "6 Oct, 04:05 pm"
+// "6 Oct, 4:05 PM"
 export function istShortDateTime(date: Date | string) {
   const d = ist(date);
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}, ${istClock(date)}`;
