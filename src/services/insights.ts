@@ -5,7 +5,7 @@ import { writeAudit } from "@/lib/audit";
 import { can } from "@/lib/auth/permissions";
 import { addDays, dateFromKey, istDateKey, keyFromDbDate, shiftMonth } from "@/lib/dates";
 import { forbidden, invalid } from "@/lib/errors";
-import { GoogleError, ga4BatchReports } from "@/lib/google/api";
+import { GoogleError, googleConfigured, ga4BatchReports } from "@/lib/google/api";
 import { SeoToolError, bingConfigured, bingLinkCounts, bingSites, bingUrlLinks, mozConfigured, mozSiteMetrics, pageSpeed, siteDomain, siteUrl } from "@/lib/seo-tools";
 import type { SessionUser } from "@/services/auth";
 import { requireClient } from "@/services/clients";
@@ -84,12 +84,21 @@ export async function clientInsights(actor: SessionUser, clientId: string, now =
 
   let traffic: Map<string, number[]> | null = null;
   let ga4Error: string | null = null;
-  if (ga4) {
+  if (ga4 && !googleConfigured()) {
+    ga4Error = "Live Google Analytics is not configured in this deployment. An owner can check the Google integration settings. Saved website and Search Console metrics are still available.";
+  } else if (ga4) {
     try {
       traffic = await ga4Months(ga4.externalId, first, today, now);
     } catch (e) {
-      if (!(e instanceof GoogleError)) throw e;
-      ga4Error = e.message;
+      if (e instanceof GoogleError) {
+        ga4Error = e.message;
+      } else {
+        // A missing/mismatched token encryption key or unexpected upstream
+        // response must not prevent access to the independent saved metrics.
+        // Never log token values, raw credentials, or upstream response bodies.
+        console.error("Website insights: Google Analytics unavailable", { kind: e instanceof Error ? e.name : "UnknownError" });
+        ga4Error = "Live Google Analytics could not be loaded. An owner should check the Google connection and deployment configuration. Saved website and Search Console metrics are still available.";
+      }
     }
   }
 

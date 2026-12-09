@@ -42,7 +42,7 @@ export default async function InsightsPage({ params }: PageProps<"/clients/[clie
         <p className="text-sm text-muted">
           {!data.hasGa4 && <>Organic and AI traffic appear once <Link href={`${base}/analytics`} className="text-brand">Google Analytics is linked</Link>. </>}
           {!data.hasGsc && <>Clicks and impressions appear once <Link href={`${base}/search-console`} className="text-brand">Search Console is linked</Link>. </>}
-          {data.ga4Error && <span className="text-danger">{data.ga4Error}</span>}
+          {data.ga4Error && <span role="alert" className="text-warning">{data.ga4Error} {can(user.role, "google.connect") && <Link href="/settings/google" className="font-semibold text-brand hover:underline">Google settings</Link>}</span>}
         </p>
       )}
 
