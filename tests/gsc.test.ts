@@ -7,6 +7,7 @@ import { createClient } from "@/services/clients";
 import { googleStatus, listAnalyticsProperties, saveConnection, setClientProperty, setManyProperties, suggestGa4Property, suggestProperty } from "@/services/google";
 import { clearAnalyticsCache, clientAnalytics, isoWeekStart } from "@/services/ga4";
 import { clientSearchConsole } from "@/services/gsc";
+import { workspaceBreakdown,workspaceOverview,clearWorkspaceCache } from "@/services/gsc-workspace";
 import { runGscSync } from "@/services/gsc-sync";
 import { asSessionUser, makeUser, resetDatabase } from "./helpers";
 
@@ -90,6 +91,7 @@ beforeEach(async () => {
   revoked = false;
   ga4NoScope = false;
   clearAnalyticsCache();
+  clearWorkspaceCache();
   process.env.GOOGLE_CLIENT_ID = "client-id";
   process.env.GOOGLE_CLIENT_SECRET = "client-secret";
   process.env.TOKEN_ENCRYPTION_KEY = "a long random test key for encryption";
@@ -332,5 +334,33 @@ describe("Google deployment configuration", () => {
       expect(mismatched.error).toMatch(/could not be loaded/);
       expect(await db.googleConnection.findUniqueOrThrow({where:{id:"agency"}})).toMatchObject({brokenAt:null,email:"agency@gmail.com"});
     } finally {process.env.TOKEN_ENCRYPTION_KEY=original;}
+  });
+});
+
+describe("advanced Search Console workspace",()=>{
+  it("uses the same selected dates and forwards exact Google query filters, then checks access before a cache hit",async()=>{
+    const {aarif,client}=await connected();
+    await setClientProperty(aarif,client.id,SITE,null,on("2026-10-07"));
+    await runGscSync({budgetMs:1_000_000,now:()=>on("2026-10-07")});
+    const view=await workspaceOverview(aarif,client.id,{from:"2026-09-01",to:"2026-09-20",compare:"previous"});
+    if(!view.source||!view.limits)throw Error("No data");
+    expect(view.selection.current).toEqual({start:"2026-09-01",end:"2026-09-20"});
+    expect(view.selection.previous).toEqual({start:"2026-08-12",end:"2026-08-31"});
+    const input={current:view.selection.current,previous:view.selection.previous,dimension:"query",operator:"notContains",term:"brand",intent:"informational",brand:"IITB",selected:{dimension:"page",key:"https://iitb.example/p0"}};
+    calls=[];
+    const r=await workspaceBreakdown(aarif,client.id,input);
+    expect(r.origin).toBe("live");
+    const queryCall=calls.find(c=>Array.isArray(c.body?.dimensions)&&(c.body!.dimensions as string[])[0]==="query");
+    expect(queryCall?.body).toMatchObject({startDate:"2026-09-01",endDate:"2026-09-20",dimensionFilterGroups:[{groupType:"and",filters:[{dimension:"page",operator:"equals",expression:"https://iitb.example/p0"},{dimension:"query",operator:"notContains",expression:"brand"},{dimension:"query",operator:"includingRegex",expression:expect.stringContaining("who|what")}]}]});
+    const count=calls.length;await workspaceBreakdown(aarif,client.id,input);expect(calls.length).toBe(count);
+    const staff=asSessionUser((await makeUser({role:"OFFPAGE"})).user);
+    await expect(workspaceBreakdown(staff,client.id,input)).rejects.toThrow(/not found/);
+    delete process.env.TOKEN_ENCRYPTION_KEY;
+    try{
+      await expect(workspaceBreakdown(aarif,client.id,input)).rejects.toThrow(/completed calendar month/);
+      const snapshot=await workspaceBreakdown(aarif,client.id,{...input,current:{start:"2026-09-01",end:"2026-09-30"},previous:null,selected:null,term:"",intent:"all"});
+      expect(snapshot.origin).toBe("snapshot");
+      expect(snapshot.limited).toBe(true);
+    }finally{process.env.TOKEN_ENCRYPTION_KEY="a long random test key for encryption";}
   });
 });

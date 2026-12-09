@@ -55,10 +55,15 @@ function resultRows(rows:GscApiRow[],prior:GscApiRow[]){
   const p=new Map(prior.map(r=>[r.keys?.[0]??"",aggregate([r])]));
   return rows.filter(r=>r.keys?.[0]).map(r=>({key:r.keys![0],...aggregate([r]),previous:p.get(r.keys![0])??null}));
 }
+function previousOnly(rows:GscApiRow[],prior:GscApiRow[]){
+  const keys=new Set(rows.map(r=>r.keys?.[0]));
+  return prior.filter(r=>r.keys?.[0]&&!keys.has(r.keys[0])).map(r=>({key:r.keys![0],...aggregate([r])}));
+}
 export async function workspaceBreakdown(actor:SessionUser,clientId:string,input:unknown):Promise<WorkspaceResult>{
   await requireClient(actor,clientId);
   const parsed=schema.safeParse(input);if(!parsed.success)throw invalid("Invalid date range or filter.");
   const r=parsed.data;
+  if(r.selected&&r.dimension!==(r.selected.dimension==="page"?"query":"page"))throw invalid("Select the opposite dimension for page/query analysis.");
   const source=await db.clientDataSource.findUnique({where:{clientId_kind:{clientId,kind:"GSC"}}});if(!source)throw notFound("Search Console property");
   const limits=await bounds(source.id);if(!limits)throw invalid("No synced history yet.");
   for(const w of [r.current,r.previous])if(w&&(w.start<limits.earliest||w.end>limits.latest))throw invalid("Dates outside synced history.");
@@ -76,7 +81,7 @@ export async function workspaceBreakdown(actor:SessionUser,clientId:string,input
         r.selected&&r.previous?pull(r.previous,[],selectedFilters,1):Promise.resolve([]),
         r.selected?pull(r.current,["date"],selectedFilters,500):Promise.resolve([])
       ]);
-      const data:WorkspaceResult={rows:resultRows(rows,previous),origin:"live",limit:MAX_ROWS,limited:rows.length>=MAX_ROWS||previous.length>=MAX_ROWS,comparison:!!r.previous,...(r.selected?{detail:{totals:totals.length?aggregate(totals):null,previous:priorTotals.length?aggregate(priorTotals):null,series:trend.filter(x=>x.keys?.[0]).map(x=>({key:x.keys![0],...aggregate([x])})).sort((a,b)=>a.key.localeCompare(b.key))}}:{})};
+      const data:WorkspaceResult={rows:resultRows(rows,previous),previousOnly:previousOnly(rows,previous),origin:"live",limit:MAX_ROWS,limited:rows.length>=MAX_ROWS||previous.length>=MAX_ROWS,comparison:!!r.previous,...(r.selected?{detail:{totals:totals.length?aggregate(totals):null,previous:priorTotals.length?aggregate(priorTotals):null,series:trend.filter(x=>x.keys?.[0]).map(x=>({key:x.keys![0],...aggregate([x])})).sort((a,b)=>a.key.localeCompare(b.key))}}:{})};
       if(cache.size>=64)cache.delete(cache.keys().next().value!);
       cache.set(key,{until:Date.now()+600000,data});return data;
     }catch(e){
@@ -111,5 +116,5 @@ async function snapshot(sourceId:string,r:Request,reason:string):Promise<Workspa
   });
   const main=map(current),prior=map(previous);
   // The pair snapshot is truncated; totals from pairs would misrepresent the selected page/query.
-  return {rows:resultRows(main,prior),origin:"snapshot",limit:500,limited:true,comparison:!!prevMonth&&previous.length>0,warning:reason+"Saved monthly top rows only (100–500 per dimension). Missing rows are unknown, not zero. Page/query totals and daily trend need live Google access."};
+  return {rows:resultRows(main,prior),previousOnly:previousOnly(main,prior),origin:"snapshot",limit:500,limited:true,comparison:!!prevMonth&&previous.length>0,warning:reason+"Saved monthly top rows only (100–500 per dimension). Missing rows are unknown, not zero. Page/query totals and daily trend need live Google access."};
 }

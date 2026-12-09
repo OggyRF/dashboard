@@ -11,7 +11,7 @@ export type Operator = typeof OPERATORS[number];
 export type Intent = typeof INTENTS[number];
 export type Window = {start:string;end:string};
 export type WorkspaceRow = Totals & {key:string;previous:Totals|null};
-export type WorkspaceResult = {rows:WorkspaceRow[];origin:"live"|"snapshot";limit:number;limited:boolean;comparison:boolean;detail?:{totals:Totals|null;previous:Totals|null;series:Point[]}; warning?:string};
+export type WorkspaceResult = {rows:WorkspaceRow[];previousOnly: (Totals & {key:string})[];origin:"live"|"snapshot";limit:number;limited:boolean;comparison:boolean;detail?:{totals:Totals|null;previous:Totals|null;series:Point[]}; warning?:string};
 export function validDate(key:string){return /^\d{4}-\d{2}-\d{2}$/.test(key)&&Number.isFinite(dateFromKey(key).getTime())&&dateFromKey(key).toISOString().slice(0,10)===key;}
 export function dayCount(a:string,b:string){return Math.round((dateFromKey(b).getTime()-dateFromKey(a).getTime())/86400000)+1;}
 export function previousYear(key:string){const month=shiftMonth(key.slice(0,7),-12);return month+"-"+String(Math.min(Number(key.slice(8)),monthKeys(month).length)).padStart(2,"0");}
@@ -57,4 +57,17 @@ export function literalMatch(value:string,operator:Operator,term:string){
   if(operator==="equals")return value===term;
   if(operator==="notEquals")return value!==term;
   return false; // Never execute arbitrary user regex in Node or browser.
+}
+
+export const SORT_FIELDS=["key","clicks","impressions","ctr","position","change"] as const;
+export const OPPORTUNITIES=["all","quick","lowctr","growing","declining","unmatched"] as const;
+export type Sort=typeof SORT_FIELDS[number];
+export type Opportunity=typeof OPPORTUNITIES[number];
+export function selectWorkspaceRows(response:WorkspaceResult|null,op:Opportunity,minImpr:number,sort:Sort,descending:boolean){
+  const list=(response?.rows??[]).filter(r=>op==="all"||(op==="quick"&&r.position>=4&&r.position<=20&&r.impressions>=minImpr)||(op==="lowctr"&&r.impressions>=minImpr&&r.ctr<.01)||(op==="growing"&&r.previous!==null&&r.clicks>r.previous.clicks)||(op==="declining"&&r.previous!==null&&r.clicks<r.previous.clicks)||(op==="unmatched"&&r.previous===null&&response?.comparison));
+  return [...list].sort((a,b)=>{
+    if(sort==="key")return (descending?-1:1)*a.key.localeCompare(b.key);
+    if(sort==="change"){const av=a.previous?a.clicks-a.previous.clicks:null,bv=b.previous?b.clicks-b.previous.clicks:null;if(av===null)return bv===null?0:1;if(bv===null)return -1;return (descending?-1:1)*(av-bv);}
+    return (descending?-1:1)*(a[sort]-b[sort]);
+  });
 }
