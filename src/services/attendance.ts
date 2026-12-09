@@ -218,6 +218,7 @@ export async function saveWorkNote(user: SessionUser, key: string, input: unknow
   if (!can(user.role, "attendance.own")) throw forbidden();
   const today = istDateKey(now);
   if (!isValidKey(key) || key > today) throw invalid("Pick a valid report date.");
+  if (key < REPORT_REQUIRED_FROM && key < addDays(today, -WORK_NOTE_EDIT_DAYS)) throw invalid("Notes can be added for the last 7 days only, except outstanding reports under the new policy.");
   const note = parseNote(input);
   const day = await db.attendanceDay.findUnique({ where: { userId_date: { userId: user.id, date: dateFromKey(key) } } });
   if (!day?.firstLoginAt) throw invalid("There is no work recorded on that day.");
