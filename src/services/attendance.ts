@@ -237,7 +237,11 @@ export async function saveReportDraft(user: SessionUser, key: string, input: unk
   const day = await db.attendanceDay.findUnique({ where: { userId_date: { userId: user.id, date: dateFromKey(key) } } });
   if (!day?.firstLoginAt) throw invalid("There is no work recorded on that day.");
   if (key < addDays(istDateKey(now), -WORK_NOTE_EDIT_DAYS) && (key < REPORT_REQUIRED_FROM || reportComplete(day) || reportWaived(day))) throw invalid("This report is closed.");
-  await db.attendanceDay.update({ where: { id: day.id }, data: { workNoteDraft: draft || null } });
+  if ((day.workNoteDraft ?? "") === draft) return;
+  await db.$transaction(async tx => {
+    await tx.attendanceDay.update({ where: { id: day.id }, data: { workNoteDraft: draft || null } });
+    await writeAudit(tx, { actorId: user.id, action: "attendance.report_draft", entityType: "AttendanceDay", entityId: day.id, after: { length: draft.length }, ip: null });
+  });
 }
 
 export async function suggestedWorkReport(user: SessionUser, key: string, now = new Date()) {

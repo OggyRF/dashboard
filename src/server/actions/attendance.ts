@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { requestMeta, requirePermission, requireUser } from "@/lib/auth/current-user";
 import type { EventType } from "@/lib/attendance/compute";
 import { isMobileUserAgent } from "@/lib/attendance/presence";
-import { correctDay, ensureDay, heartbeat, recordEvent, saveWorkNote, saveReportDraft, suggestedWorkReport, waiveWorkReport, type Device, type TodayView } from "@/services/attendance";
+import { correctDay, ensureDay, getToday, heartbeat, recordEvent, saveWorkNote, saveReportDraft, suggestedWorkReport, waiveWorkReport, type Device, type TodayView } from "@/services/attendance";
 import { backgroundGscSync } from "@/services/gsc-sync";
 import { errorMessage, type ActionResult } from "./helpers";
 
@@ -97,4 +97,10 @@ export async function waiveReportAction(dayId: string, reason: string): Promise<
     revalidatePath("/attendance/notes");
     return {};
   } catch(e) { return { error: errorMessage(e) }; }
+}
+
+export async function loadTodayReportAction(): Promise<{ today?: TodayView; error?: string }> {
+  const user = await requireUser();
+  if (!user) return { error: "Sign in again." };
+  try { return { today: await getToday(user) }; } catch(e) { return { error: errorMessage(e) }; }
 }

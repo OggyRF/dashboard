@@ -1,13 +1,14 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import Link from "next/link";
+import { useEffect, useState, useTransition } from "react";
 import { Coffee, Info, Laptop, LogIn, LogOut, NotebookPen, Play, Timer, type LucideIcon } from "lucide-react";
 import { useNowSecond } from "@/components/clock";
 import { useIsDesktop } from "@/components/presence";
 import { IDLE_STOP_MINUTES } from "@/lib/attendance/presence";
 import { BREAK_ALLOWANCE_MINUTES, STATE_LABELS, type EventType } from "@/lib/attendance/compute";
 import type { TodayView } from "@/services/attendance";
-import { pressAttendanceButton } from "@/server/actions/attendance";
+import { pressAttendanceButton, loadTodayReportAction, saveReportDraftAction } from "@/server/actions/attendance";
 
 const BUTTONS: Record<EventType, { label: string; style: string; icon: LucideIcon }> = {
   LOGIN: { label: "Log in", style: "btn-primary", icon: LogIn },
@@ -46,7 +47,15 @@ export function AttendanceControl({ initial, size = "compact" }: { initial: Toda
 
   function press(type: EventType, note?: string) {
     // Log out first asks what was done today.
-    if (type === "LOGOUT" && note === undefined) return setAskNote(true);
+    if (type === "LOGOUT" && note === undefined) {
+      startTransition(async () => {
+        const latest = await loadTodayReportAction();
+        if (latest.today) setToday(latest.today);
+        if (latest.error) setError(latest.error);
+        setAskNote(true);
+      });
+      return;
+    }
     setError(null);
     startTransition(async () => {
       const result = await pressAttendanceButton(type, note);
@@ -60,6 +69,7 @@ export function AttendanceControl({ initial, size = "compact" }: { initial: Toda
 
   const noteDialog = askNote && (
     <WorkNoteDialog
+      dayKey={today.dayKey}
       initial={today.workNoteDraft ?? today.workNote ?? ""}
       pending={pending}
       error={error}
@@ -78,7 +88,7 @@ export function AttendanceControl({ initial, size = "compact" }: { initial: Toda
       </button>
     );
   });
-  const reportLink = today.pendingReports.length > 0 ? <a href="/attendance#work-reports" className="text-sm font-medium text-warning underline">Complete {today.pendingReports.length} pending work report(s) to start attendance</a> : null;
+  const reportLink = today.pendingReports.length > 0 ? <Link href="/attendance#work-reports" className="text-sm font-medium text-warning underline">Complete {today.pendingReports.length} pending work report(s) to start attendance</Link> : null;
   const allowanceUsed = summary.state === "WORKING" && !today.allowed.includes("BREAK_START");
   const pill = STATE_PILL[summary.state];
 
@@ -195,7 +205,7 @@ export function AttendanceControl({ initial, size = "compact" }: { initial: Toda
       {error && !askNote && <p role="alert" className="text-sm text-danger">{error}</p>}
       {noteDialog}
 
-      {summary.firstLoginAt && <a href="/attendance#work-reports" className="text-sm font-semibold text-brand underline">Write or update work report</a> }
+      {summary.firstLoginAt && <Link href="/attendance#work-reports" className="text-sm font-semibold text-brand underline">Write or update work report</Link> }
 
       <p className="flex items-start gap-2 border-t border-border pt-4 text-xs text-muted">
         <Info className="mt-0.5 h-4 w-4 shrink-0" />
@@ -210,8 +220,21 @@ export function AttendanceControl({ initial, size = "compact" }: { initial: Toda
 export const WORK_NOTE_MIN = 10;
 
 // Shown when Log out is pressed: today's work must be written down first.
-function WorkNoteDialog({ initial, pending, error, onCancel, onSubmit }: { initial: string; pending: boolean; error: string | null; onCancel: () => void; onSubmit: (note: string) => void }) {
+function WorkNoteDialog({ dayKey, initial, pending, error, onCancel, onSubmit }: { dayKey: string; initial: string; pending: boolean; error: string | null; onCancel: () => void; onSubmit: (note: string) => void }) {
   const [note, setNote] = useState(initial);
+  const [saved, setSaved] = useState(initial);
+  const [draftMessage, setDraftMessage] = useState("");
+  useEffect(() => {
+    if (note === saved || pending) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const result = await saveReportDraftAction(dayKey,note);
+        if (!cancelled) { if (result.error) setDraftMessage(result.error); else { setSaved(note); setDraftMessage("Draft saved"); } }
+      } catch { if (!cancelled) setDraftMessage("Draft could not be saved. Try again when online."); }
+    }, 900);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [note,saved,dayKey,pending]);
   const short = note.trim().length < WORK_NOTE_MIN;
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="work-note-title">
@@ -235,6 +258,7 @@ function WorkNoteDialog({ initial, pending, error, onCancel, onSubmit }: { initi
           className="field"
         />
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+        <p role="status" className="text-xs text-muted">{draftMessage || (note !== saved ? "Saving draft…" : "Your report is submitted when you log out.")}</p>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="text-xs text-muted">{short ? `At least ${WORK_NOTE_MIN} characters.` : "You can log in again later if needed."}</span>
           <div className="flex gap-2">
