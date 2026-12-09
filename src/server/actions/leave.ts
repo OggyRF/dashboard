@@ -22,7 +22,7 @@ export async function applyForLeaveAction(_s: ActionResult, formData: FormData):
   } catch (e) {
     return { error: errorMessage(e) };
   }
-  revalidatePath("/leave");
+  revalidatePath("/attendance/leave");
   revalidatePath("/attendance","layout");
   return { ok: "Leave requested. The owners have been notified." };
 }
@@ -35,7 +35,7 @@ export async function cancelLeaveAction(_s: ActionResult, formData: FormData): P
   } catch (e) {
     return { error: errorMessage(e) };
   }
-  revalidatePath("/leave");
+  revalidatePath("/attendance/leave");
   revalidatePath("/attendance","layout");
   return { ok: wasApproved ? "Leave cancelled. The owners have been told." : "Request cancelled." };
 }
@@ -48,7 +48,7 @@ export async function decideLeaveAction(_s: ActionResult, formData: FormData): P
   } catch (e) {
     return { error: errorMessage(e) };
   }
-  revalidatePath("/leave");
+  revalidatePath("/attendance/leave");
   revalidatePath("/attendance","layout");
   return { ok: approve ? "Approved." : "Rejected." };
 }
@@ -62,8 +62,7 @@ export async function addHolidayAction(_s: ActionResult, formData: FormData): Pr
   }
   revalidatePath("/settings/holidays");
   revalidatePath("/attendance","layout");
-  revalidatePath("/leave");
-  revalidatePath("/attendance","layout");
+  revalidatePath("/attendance/leave");
   return { ok: "Holiday added." };
 }
 
@@ -72,7 +71,7 @@ export async function removeHolidayAction(formData: FormData) {
   await removeHoliday(user, String(formData.get("id")), (await requestMeta()).ip);
   revalidatePath("/settings/holidays");
   revalidatePath("/attendance","layout");
-  revalidatePath("/leave");
+  revalidatePath("/attendance/leave");
 }
 
 export async function updateHolidayAction(_s: ActionResult, formData: FormData): Promise<ActionResult> {
@@ -84,8 +83,7 @@ export async function updateHolidayAction(_s: ActionResult, formData: FormData):
   }
   revalidatePath("/settings/holidays");
   revalidatePath("/attendance","layout");
-  revalidatePath("/leave");
-  revalidatePath("/attendance","layout");
+  revalidatePath("/attendance/leave");
   return { ok: "Saved." };
 }
 
@@ -95,6 +93,6 @@ export async function addHolidayRangeAction(_s: ActionResult, formData: FormData
   catch(e){return {error:errorMessage(e)};}
   revalidatePath("/settings/holidays");
   revalidatePath("/attendance","layout");
-  revalidatePath("/leave");
+  revalidatePath("/attendance/leave");
   return {ok:"Holidays saved. Existing named holidays were preserved."};
 }

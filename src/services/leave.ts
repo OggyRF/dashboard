@@ -80,7 +80,7 @@ export async function applyForLeave(user: SessionUser, input: unknown, ip: strin
         reason: data.reason,
       },
     });
-    await notify(tx, await activeOwnerIds(tx), `${user.name} requested ${LEAVE_TYPE_LABELS[data.type].toLowerCase()} leave: ${describeRange(data.fromDate, data.toDate, data.halfDay)}`, "/leave");
+    await notify(tx, await activeOwnerIds(tx), `${user.name} requested ${LEAVE_TYPE_LABELS[data.type].toLowerCase()} leave: ${describeRange(data.fromDate, data.toDate, data.halfDay)}`, "/attendance/leave");
     await writeAudit(tx, { actorId: user.id, action: "leave.requested", entityType: "LeaveRequest", entityId: request.id, after: { ...data, days }, ip });
     return request;
   });
@@ -104,7 +104,7 @@ export async function cancelLeave(user: SessionUser, requestId: string, ip: stri
     if (count === 0) throw invalid("This request changed just now. Refresh and try again.");
     const range = describeRange(keyFromDbDate(request.fromDate), keyFromDbDate(request.toDate), request.halfDay);
     const owners = (await activeOwnerIds(tx)).filter((id) => id !== user.id);
-    await notify(tx, owners, `${user.name} cancelled ${wasApproved ? "approved" : "requested"} leave: ${range}`, "/leave");
+    await notify(tx, owners, `${user.name} cancelled ${wasApproved ? "approved" : "requested"} leave: ${range}`, "/attendance/leave");
     await writeAudit(tx, { actorId: user.id, action: "leave.cancelled", entityType: "LeaveRequest", entityId: requestId, before: { status: request.status }, after: { status: "CANCELLED" }, ip });
   });
   return { wasApproved };
@@ -137,7 +137,7 @@ export async function decideLeave(actor: SessionUser, requestId: string, input: 
     if (data.approve && !request.halfDay && keyFromDbDate(request.fromDate) <= today && today <= keyFromDbDate(request.toDate)) {
       await tx.dailyTask.deleteMany({ where: { assigneeId: request.userId, auto: true, date: dateFromKey(today), ticks: { none: {} } } });
     }
-    await notify(tx, [request.userId], `Your leave for ${range} was ${data.approve ? "approved" : "rejected"} by ${actor.name}`, "/leave");
+    await notify(tx, [request.userId], `Your leave for ${range} was ${data.approve ? "approved" : "rejected"} by ${actor.name}`, "/attendance/leave");
     await writeAudit(tx, {
       actorId: actor.id,
       action: data.approve ? "leave.approved" : "leave.rejected",
