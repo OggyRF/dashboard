@@ -1,19 +1,20 @@
-import Link from "next/link";
+import Link from "@/components/feedback-link";
 import { redirect } from "next/navigation";
 import { ExternalLink } from "lucide-react";
 import { Stat } from "@/components/stat-tile";
-import { AutoSubmitSelect } from "@/components/auto-submit-select";
+import { GscDateControls, GscWorkspace } from "@/components/gsc-workspace";
 import { ClientPropertyForm, SyncNowButton } from "@/components/google-forms";
 import { TrendChart } from "@/components/trend-chart";
 import { requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
-import { formatDayKey, formatMonth, shiftMonth } from "@/lib/dates";
+import { formatDayKey, shiftMonth } from "@/lib/dates";
 import { GoogleError, googleConfigured, type GscSite } from "@/lib/google/api";
-import { countryName, deviceName, siteChoices, formatCount, formatCtr, formatPosition, siteLabel, syncLabel } from "@/lib/gsc-labels";
+import { siteChoices, formatCount, formatCtr, formatPosition, siteLabel, syncLabel } from "@/lib/gsc-labels";
 import { formatDateTime } from "@/lib/time";
 import { getClient } from "@/services/clients";
 import { isGoogleConnected, listProperties, suggestProperty } from "@/services/google";
-import { RANGES, clientSearchConsole, type BreakdownRow, type Totals } from "@/services/gsc";
+import { RANGES } from "@/services/gsc";
+import { workspaceOverview } from "@/services/gsc-workspace";
 
 export const maxDuration = 60;
 
@@ -23,7 +24,8 @@ export default async function SearchConsolePage({ params, searchParams }: PagePr
   const query = await searchParams;
   const { client, access } = await getClient(user, clientId);
   if (access !== "full") redirect(`/clients/${clientId}`);
-  const view = await clientSearchConsole(user, clientId, { range: String(query.range ?? ""), month: String(query.month ?? "") });
+  const input = Object.fromEntries(Object.entries(query).filter(([,v])=>typeof v==="string")) as Record<string,string>;
+  const view = await workspaceOverview(user,clientId,input);
   const canEdit = can(user.role, "clients.edit");
   const base = `/clients/${clientId}/search-console`;
 
@@ -84,135 +86,19 @@ export default async function SearchConsolePage({ params, searchParams }: PagePr
         {can(user.role, "google.syncNow") && <SyncNowButton clientId={clientId} />}
       </section>
 
-      {!view.latest ? (
-        <section className="card text-sm text-muted">No data yet. It appears here after the first pull; press Sync now to start it straight away.</section>
-      ) : (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap gap-1.5">
-              {Object.entries(RANGES).map(([key, r]) => (
-                <Link key={key} href={`${base}?range=${key}`} className={`rounded-full border px-3 py-1 text-sm transition ${!view.picked && view.range === key ? "border-brand bg-brand text-white" : "border-border bg-surface hover:border-brand"}`}>
-                  {r.label}
-                </Link>
-              ))}
-              <form className="flex items-center">
-                <AutoSubmitSelect name="month" aria-label="Pick a month" defaultValue={view.picked ?? ""} className={`field w-auto rounded-full py-1 text-sm ${view.picked ? "border-brand" : ""}`}>
-                  <option value="" disabled>Pick a month</option>
-                  {view.months.map((m) => <option key={m} value={m}>{formatMonth(m)}</option>)}
-                </AutoSubmitSelect>
-                <noscript><button type="submit" className="btn-secondary ml-2">Show</button></noscript>
-              </form>
-            </div>
-            <p className="text-xs text-muted">
-              {formatDayKey(view.window.start, { day: "numeric", month: "short", year: "numeric" })} – {formatDayKey(view.window.end, { day: "numeric", month: "short", year: "numeric" })}, compared with the {view.picked ? "month" : "period"} before
-            </p>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Stat label="Clicks" value={formatCount(view.totals.clicks)} now={view.totals.clicks} before={view.previous?.clicks} format={formatCount} isCount tone="brand" />
-            <Stat label="Impressions" value={formatCount(view.totals.impressions)} now={view.totals.impressions} before={view.previous?.impressions} format={formatCount} isCount />
-            <Stat label="Average CTR" value={formatCtr(view.totals.ctr)} now={view.totals.ctr} before={view.previous?.ctr} format={formatCtr} />
-            <Stat label="Average position" value={formatPosition(view.totals.position)} now={view.totals.position} before={view.previous?.position} format={formatPosition} lowerIsBetter />
-          </div>
-
-          <section className="card">
-            <div className="mb-2 flex flex-wrap items-center gap-4 text-xs">
-              <span className="inline-flex items-center gap-1.5"><span className="h-2 w-4 rounded-full bg-brand" />Clicks</span>
-              <span className="inline-flex items-center gap-1.5"><span className="h-2 w-4 rounded-full bg-foreground/55" />Impressions</span>
-              {view.bucket > 1 && <span className="text-muted">Shown by week</span>}
-            </div>
-            <TrendChart points={view.series} weekly={view.bucket > 1} />
-          </section>
-
-          {view.month && view.breakdowns && (
-            <>
-              <h2 className="text-lg font-bold">Top searches and pages, {formatMonth(view.month)}</h2>
-              {!view.picked && <p className="-mt-3 text-xs text-muted">Pick a month above to see another month.</p>}
-              <div className="grid gap-5 xl:grid-cols-2">
-                <Breakdown title="Searches" head="Search" rows={view.breakdowns.queries} month={view.month} expand />
-                <Breakdown title="Pages" head="Page" rows={view.breakdowns.pages} month={view.month} label={(k) => k.replace(/^https?:\/\/[^/]+/, "") || "/"} />
-                <Breakdown title="Devices" head="Device" rows={view.breakdowns.devices} month={view.month} label={deviceName} />
-                <Breakdown title="Countries" head="Country" rows={view.breakdowns.countries} month={view.month} label={countryName} />
-              </div>
-              <p className="text-xs text-muted">
-                Searches Google keeps private are not listed, so rows add up to less than the totals above. Older months keep the top 100 rows; the last 3 months keep the top 500.
-              </p>
-            </>
-          )}
-        </>
-      )}
+      {!view.limits ? <section className="card text-sm text-muted">No data yet. Press Sync now to start the first pull.</section> : <>
+        <GscDateControls key={JSON.stringify(input)} base={base} presets={RANGES} limits={view.limits} selection={view.selection} input={input}/>
+        {view.selection.warning&&<p role="alert" className="text-sm text-warning">{view.selection.warning}</p>}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted"><span>Website totals · {formatDayKey(view.selection.current.start,{day:"numeric",month:"short",year:"numeric"})} – {formatDayKey(view.selection.current.end,{day:"numeric",month:"short",year:"numeric"})}</span><span>{view.selection.previous?"Compared with "+formatDayKey(view.selection.previous.start,{day:"numeric",month:"short",year:"numeric"})+" – "+formatDayKey(view.selection.previous.end,{day:"numeric",month:"short",year:"numeric"}):view.selection.mode==="none"?"Comparison disabled":"Comparison unavailable in synced history"}</span></div>
+        {view.totals?<div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Stat label="Clicks" value={formatCount(view.totals.clicks)} now={view.totals.clicks} before={view.previous?.clicks} format={formatCount} isCount tone="brand"/>
+          <Stat label="Impressions" value={formatCount(view.totals.impressions)} now={view.totals.impressions} before={view.previous?.impressions} format={formatCount} isCount/>
+          <Stat label="Average CTR" value={formatCtr(view.totals.ctr)} now={view.totals.ctr} before={view.previous?.ctr} format={formatCtr}/>
+          <Stat label="Average position" value={formatPosition(view.totals.position)} now={view.totals.position} before={view.previous?.position} format={formatPosition} lowerIsBetter/>
+        </div>:<p className="card text-sm text-muted">No saved website totals for this period.</p>}
+        <section className="card"><div className="mb-2 flex flex-wrap items-center gap-4 text-xs"><span className="inline-flex items-center gap-1.5"><span className="h-2 w-4 rounded-full bg-brand"/>Clicks</span><span className="inline-flex items-center gap-1.5"><span className="h-2 w-4 rounded-full bg-foreground/55"/>Impressions</span>{view.bucket>1&&<span className="text-muted">Shown in 7-day groups</span>}</div><TrendChart points={view.series} weekly={view.bucket>1}/></section>
+        <GscWorkspace key={JSON.stringify(view.selection)} clientId={clientId} userId={user.id} current={view.selection.current} previous={view.selection.previous} brandDefault={client.name} snapshotMonth={shiftMonth(view.limits.latest.slice(0,7),-1)} base={base} configured={googleConfigured()}/>
+      </>}
     </div>
-  );
-}
-
-// "+15 vs Sept": this row's clicks against the month before.
-function Change({ now, before, month }: { now: number; before: number | null; month: string }) {
-  if (before === null) return null;
-  const diff = now - before;
-  return (
-    <span className={`text-xs whitespace-nowrap ${diff > 0 ? "text-success" : diff < 0 ? "text-danger" : "text-muted"}`} title="Clicks compared with the month before">
-      {diff > 0 ? "+" : diff < 0 ? "−" : "±"}{formatCount(Math.abs(diff), true)} vs {formatMonth(shiftMonth(month, -1)).split(" ")[0]}
-    </span>
-  );
-}
-
-function Metrics({ row }: { row: Totals }) {
-  return (
-    <>
-      <td className="px-2 py-2 text-right font-semibold tabular-nums">{formatCount(row.clicks, true)}</td>
-      <td className="px-2 py-2 text-right tabular-nums">{formatCount(row.impressions, true)}</td>
-      <td className="hidden px-2 py-2 text-right tabular-nums sm:table-cell">{formatCtr(row.ctr)}</td>
-      <td className="px-2 py-2 text-right tabular-nums">{formatPosition(row.position)}</td>
-    </>
-  );
-}
-
-function Breakdown({ title, head, rows, month, label = (k) => k, expand = false }: { title: string; head: string; rows: BreakdownRow[]; month: string; label?: (key: string) => string; expand?: boolean }) {
-  const showChange = rows.some((r) => r.prevClicks !== null);
-  return (
-    <section className="card overflow-hidden p-0">
-      <h3 className="border-b border-border px-4 py-3 font-bold">{title}</h3>
-      {rows.length === 0 ? (
-        <p className="px-4 py-4 text-sm text-muted">Nothing this month.</p>
-      ) : (
-        <div className="max-h-[28rem] overflow-auto">
-          <table className="w-full table-fixed text-sm">
-            <thead className="sticky top-0 bg-surface text-xs text-muted">
-              <tr>
-                <th className="px-3 py-2 text-left font-semibold">{head}</th>
-                <th className="w-16 px-2 py-2 text-right font-semibold">Clicks</th>
-                <th className="w-16 px-2 py-2 text-right font-semibold">Impr.</th>
-                <th className="hidden w-16 px-2 py-2 text-right font-semibold sm:table-cell">CTR</th>
-                <th className="w-14 px-2 py-2 text-right font-semibold">Pos.</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {rows.map((r) => (
-                <tr key={r.key} className="align-top">
-                  <td className="px-3 py-2">
-                    {expand && r.pages?.length ? (
-                      <details>
-                        <summary className="cursor-pointer truncate" title={r.key}>{label(r.key)}</summary>
-                        <ul className="mt-1 space-y-0.5 text-xs text-muted">
-                          {r.pages.map((p) => (
-                            <li key={p.key} className="truncate" title={p.key}>
-                              {p.key.replace(/^https?:\/\/[^/]+/, "") || "/"} · {formatCount(p.clicks)} clicks · pos {formatPosition(p.position)}
-                            </li>
-                          ))}
-                        </ul>
-                      </details>
-                    ) : (
-                      <div className="truncate" title={r.key}>{label(r.key)}</div>
-                    )}
-                    {showChange && <Change now={r.clicks} before={r.prevClicks} month={month} />}
-                  </td>
-                  <Metrics row={r} />
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
   );
 }
