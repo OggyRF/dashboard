@@ -313,3 +313,24 @@ describe("Google Analytics", () => {
     expect(result.error).toMatch(/Reconnect/);
   });
 });
+
+
+describe("Google deployment configuration", () => {
+  it("preserves the linked Analytics property and agency account when preview credentials are missing or incorrect", async () => {
+    const { aarif, client } = await connected();
+    await setClientProperty(aarif, client.id, "properties/111", null, new Date(), "GA4");
+    const original=process.env.TOKEN_ENCRYPTION_KEY!;
+    try {
+      delete process.env.TOKEN_ENCRYPTION_KEY;
+      const missing=await clientAnalytics(aarif,client.id,{},on("2026-10-16"));
+      expect(missing.error).toMatch(/not configured/);
+      expect(missing.source?.externalId).toBe("properties/111");
+      expect(missing.view).toBeNull();
+      await expect(listAnalyticsProperties(aarif)).rejects.toThrow(/not configured/);
+      process.env.TOKEN_ENCRYPTION_KEY="different random encryption key for preview";
+      const mismatched=await clientAnalytics(aarif,client.id,{},on("2026-10-16"));
+      expect(mismatched.error).toMatch(/could not be loaded/);
+      expect(await db.googleConnection.findUniqueOrThrow({where:{id:"agency"}})).toMatchObject({brokenAt:null,email:"agency@gmail.com"});
+    } finally {process.env.TOKEN_ENCRYPTION_KEY=original;}
+  });
+});

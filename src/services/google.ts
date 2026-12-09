@@ -61,10 +61,19 @@ export async function disconnectGoogle(actor: SessionUser, ip: string | null) {
 // A fresh access token for the agency account. When Google rejects the saved
 // sign-in, the connection is marked broken and the owners are told once.
 export async function googleAccessToken(): Promise<string> {
+  if (!googleConfigured()) throw new GoogleError("Google integration is not configured in this deployment. Your existing account and linked properties have been preserved.", 0);
   const connection = await db.googleConnection.findUnique({ where: { id: "agency" } });
   if (!connection || connection.brokenAt) throw new GoogleError("Google is not connected.", 0);
+  let refreshToken: string;
   try {
-    return await accessToken(decryptSecret(connection.refreshTokenEnc));
+    refreshToken = decryptSecret(connection.refreshTokenEnc);
+  } catch {
+    // A deployment configuration error is not a revoked Google account.
+    // Never invalidate the shared connection or expose encrypted token details.
+    throw new GoogleError("Google connection could not be loaded. An owner should check the deployment encryption configuration.", 0);
+  }
+  try {
+    return await accessToken(refreshToken);
   } catch (e) {
     if (e instanceof GoogleError && e.tokenRevoked) {
       await db.$transaction(async (tx) => {
