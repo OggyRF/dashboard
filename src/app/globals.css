@@ -86,9 +86,10 @@ h1, h2, h3 {
 @media print {
   @page { size: A4 landscape; margin: 10mm; }
   body:has(.attendance-print-root) { background: white; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-  body:has(.attendance-print-root) * { visibility: hidden; }
-  body:has(.attendance-print-root) .attendance-print-root, body:has(.attendance-print-root) .attendance-print-root * { visibility: visible; }
-  body:has(.attendance-print-root) .attendance-print-root { position: absolute; left: 0; top: 0; width: 100%; }
+  body:has(.attendance-print-root) *:has(.attendance-print-root) > :not(:has(.attendance-print-root)):not(.attendance-print-root) { display: none !important; }
+  body:has(.attendance-print-root) *:has(.attendance-print-root) { display: block !important; position: static !important; width: auto !important; max-width: none !important; min-height: 0 !important; padding: 0 !important; margin: 0 !important; overflow: visible !important; }
+  body:has(.attendance-print-root) .attendance-print-root { position: static; width: 100%; }
+  .attendance-print-compact .attendance-calendar-print button { min-height: 32px !important; }
   .attendance-print-root .card { box-shadow: none; }
   .attendance-calendar-print { overflow: visible !important; break-inside: avoid; }
   .attendance-calendar-print button { min-height: 0 !important; padding: 5px !important; font-size: 10px !important; break-inside: avoid; }

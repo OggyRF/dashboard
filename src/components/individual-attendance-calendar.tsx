@@ -16,7 +16,7 @@ export function IndividualAttendanceCalendar({row,month,today,workingDays,owner,
   const totals=row.totals;
   const exportUrl="/api/attendance/export?"+new URLSearchParams({userId:row.id,month,notes:includeNotes?"1":"0"}).toString();
   useEffect(()=>{const close=(e:KeyboardEvent)=>{if(e.key==="Escape")setSelected(null);};window.addEventListener("keydown",close);return()=>window.removeEventListener("keydown",close);},[]);
-  return <section className="space-y-4 attendance-print-root">
+  return <section className={"space-y-4 attendance-print-root "+(compact?"attendance-print-compact":"")}>
     <div className="hidden print:block"><h1 className="text-2xl font-bold text-brand">HiDigital · Attendance report</h1><p>{row.name} · {ROLE_LABELS[row.role]} · {formatMonth(month)}</p><p className="text-xs text-muted">As of {today} · IST · current-day data provisional</p></div>
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
       {([["Company working days",workingDays],["Present to date",totals.present],["Absent to date",totals.absent],["Approved leave days",totals.leave],["Sundays / holidays",row.cells.filter(c=>c.holiday||c.weeklyOff).length],["Hours worked",formatMinutes(totals.worked)]] as const).map(([label,value])=><div key={label} className="card p-3"><div className="text-xs text-muted">{label}</div><div className="mt-1 text-xl font-semibold tabular-nums">{value}</div></div>)}
@@ -25,7 +25,7 @@ export function IndividualAttendanceCalendar({row,month,today,workingDays,owner,
       <div className="flex-1"><h3 className="text-lg font-semibold">{formatMonth(month)}</h3><p className="text-xs text-muted">Breaks: {formatMinutes(totals.breaks)} · select any day for details</p></div>
       <button type="button" className={!compact?"btn-primary":"btn-secondary"} aria-pressed={!compact} onClick={()=>setCompact(false)}>Detailed</button>
       <button type="button" className={compact?"btn-primary":"btn-secondary"} aria-pressed={compact} onClick={()=>setCompact(true)}>Compact</button>
-      {owner&&<><a href={exportUrl+"&format=excel"} className="btn-secondary" download>Excel XML</a><a href={exportUrl} className="btn-secondary" download>CSV</a></>}
+      {owner&&<><a href={exportUrl+"&format=excel"} className="btn-secondary" download>Excel</a><a href={exportUrl} className="btn-secondary" download>CSV</a></>}
       {showNotes&&<label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={includeNotes} onChange={e=>setIncludeNotes(e.target.checked)}/>Include work notes</label>}
       <button type="button" className="btn-secondary" onClick={()=>window.print()}>Print / Save PDF</button>
     </div>

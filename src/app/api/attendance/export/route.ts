@@ -4,12 +4,12 @@ import { can } from "@/lib/auth/permissions";
 import { isValidMonth, formatMinutes } from "@/lib/dates";
 import { AppError } from "@/lib/errors";
 import { personMonthCalendar } from "@/services/team-attendance";
+import { attendanceWorkbook } from "@/lib/attendance/workbook";
 import { cellLabel } from "@/lib/attendance/calendar-style";
 function csvCell(value: string | number) {
   const s=String(value);
   return '"'+(/^[=+\-@\t\r]/.test(s)?"'"+s:s).replaceAll('"','""')+'"';
 }
-function xml(s: unknown) {return String(s).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&apos;");}
 export async function GET(request: NextRequest) {
   const user=await getCurrentUser();
   if(!user||!can(user.role,"attendance.viewAll"))return new Response("Not allowed",{status:403});
@@ -25,10 +25,9 @@ export async function GET(request: NextRequest) {
     ];
     const filename="attendance-"+s.row.name.replace(/[^a-z0-9]+/gi,"-").toLowerCase()+"-"+month;
     if(request.nextUrl.searchParams.get("format")==="excel"){
-      const summary=[["Employee",s.row.name],["Month",month],["Scheduled working days",s.workingDays],["Present",s.row.totals.present],["Absent",s.row.totals.absent],["Approved leave days",s.row.totals.leave],["Worked",formatMinutes(s.row.totals.worked)],["Breaks",formatMinutes(s.row.totals.breaks)]];
-      const sheet=(name:string,rows:(string|number)[][])=>'<Worksheet ss:Name="'+name+'"><Table>'+rows.map(r=>"<Row>"+r.map(v=>'<Cell><Data ss:Type="'+(typeof v==="number"?"Number":"String")+'">'+xml(v)+"</Data></Cell>").join("")+"</Row>").join("")+"</Table></Worksheet>";
-      const body='<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">'+sheet("Summary",summary)+sheet("Daily attendance",lines)+"</Workbook>";
-      return new Response(body,{headers:{"Content-Type":"application/xml; charset=utf-8","Content-Disposition":'attachment; filename="'+filename+'.xml"',"Cache-Control":"private, no-store"}});
+      const summary=[["Metric","Value"],["Employee",s.row.name],["Month",month],["Scheduled working days",s.workingDays],["Present",s.row.totals.present],["Absent",s.row.totals.absent],["Approved leave days",s.row.totals.leave],["Worked",formatMinutes(s.row.totals.worked)],["Breaks",formatMinutes(s.row.totals.breaks)]];
+      const body=attendanceWorkbook(summary,lines);
+      return new Response(new Uint8Array(body),{headers:{"Content-Type":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","Content-Disposition":'attachment; filename="'+filename+'.xlsx"',"Cache-Control":"private, no-store"}});
     }
     return new Response("\uFEFF"+lines.map(r=>r.map(csvCell).join(",")).join("\r\n"),{headers:{"Content-Type":"text/csv; charset=utf-8","Content-Disposition":'attachment; filename="'+filename+'.csv"',"Cache-Control":"private, no-store"}});
   }catch(e){if(e instanceof AppError)return new Response(e.message,{status:e.code==="FORBIDDEN"?403:404});throw e;}
