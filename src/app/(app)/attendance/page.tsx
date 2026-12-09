@@ -22,7 +22,7 @@ export default async function AttendancePage({ searchParams }: PageProps<"/atten
   return (
     <div className="max-w-5xl space-y-6">
       <h1 className="page-title">Attendance</h1>
-      <AttendanceTabs active="/attendance" owner={false} />
+      <AttendanceTabs active="/attendance" owner={false} manager={can(user.role, "attendance.teamRead")} />
       <section className="card">
         <h2 className="mb-4 font-semibold">Today</h2>
         <AttendanceControl key={today.asOf} initial={today} size="large" />

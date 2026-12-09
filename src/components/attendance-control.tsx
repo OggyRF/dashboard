@@ -124,7 +124,7 @@ export function AttendanceControl({ initial, size = "compact" }: { initial: Toda
         <div className="rounded-2xl border border-warning/30 bg-warning/10 px-5 py-4 text-sm">
           <div className="font-semibold text-warning">Your timer stopped at {time(today.stoppedAt)}</div>
           <div className="mt-1 text-foreground/80">
-            Your laptop stopped responding (lid closed, asleep, switched off, or the dashboard was closed), so that time is not counted as work. Press Log in to start again.
+            The dashboard lost contact with your laptop (sleep, closed tab, network or browser interruption). Time after the last signal is not counted as work. Press Log in to start again. If you are finished for the day, add your work note below.
           </div>
         </div>
       )}
@@ -153,7 +153,7 @@ export function AttendanceControl({ initial, size = "compact" }: { initial: Toda
               style={{ width: `${Math.min(100, (onBreak / ALLOWANCE_SECONDS) * 100)}%` }}
             />
           </div>
-          <div className="mt-2 text-sm text-muted">Press Resume when you are back.</div>
+          <div className="mt-2 text-sm text-muted">You can close your laptop during a break. Open it and press Resume when you return.</div>
         </div>
       )}
 
@@ -197,7 +197,7 @@ export function AttendanceControl({ initial, size = "compact" }: { initial: Toda
       <p className="flex items-start gap-2 border-t border-border pt-4 text-xs text-muted">
         <Info className="mt-0.5 h-4 w-4 shrink-0" />
         <span>
-          <strong className="font-semibold text-foreground">Keep this dashboard open on your laptop while you work.</strong> If the laptop lid is closed, it goes to sleep, it is switched off or the dashboard is closed, your work timer stops within {IDLE_STOP_MINUTES} minutes and that time counts as not working. Press Log in again when you are back.
+          <strong className="font-semibold text-foreground">Keep this dashboard open on your laptop while you work.</strong> Before closing the lid for a break, press Start break. If the laptop goes quiet while you are working, the timer stops after {IDLE_STOP_MINUTES} minutes of missing signals, at the last recorded signal. Press Log in again when you are back.
         </span>
       </p>
     </div>

@@ -11,6 +11,7 @@ import {
   recordEvent,
   teamToday,
 } from "@/services/attendance";
+import { teamMonthSheet } from "@/services/team-attendance";
 import { asSessionUser, makeUser, resetDatabase } from "./helpers";
 
 // These tests jump hours between presses without the laptop's check-ins, so
@@ -27,7 +28,7 @@ const at = (hhmm: string) => istDateTime(day, hhmm);
 beforeEach(resetDatabase);
 afterAll(() => db.$disconnect());
 
-async function person(role: "OWNER" | "EXECUTION" | "OFFPAGE" = "EXECUTION") {
+async function person(role: "OWNER" | "STRATEGY" | "EXECUTION" | "OFFPAGE" = "EXECUTION") {
   const { user } = await makeUser({ role });
   return asSessionUser(user);
 }
@@ -253,5 +254,24 @@ describe("owner corrections", () => {
 
     await expect(correctDay(u, dayId, { kind: "CHANGE_TIME", eventId: login.id, time: "09:00", reason: "mine" }, null, at("12:00"))).rejects.toThrow(/permission/);
     await expect(correctDay(owner, dayId, { kind: "CHANGE_TIME", eventId: login.id, time: "09:00", reason: "" }, null, at("12:00"))).rejects.toThrow(/reason/i);
+  });
+});
+
+describe("consolidated monthly sheet", () => {
+  it("allows strategy managers to read team attendance, but not notes or corrections", async () => {
+    const manager = await person("STRATEGY");
+    const owner = await person("OWNER");
+    const employee = await person("EXECUTION");
+    await recordEvent(employee, "LOGIN", null, at("09:00"));
+    await recordEvent(employee, "LOGOUT", null, at("17:00"), undefined, "Completed client work today");
+    const sheet = await teamMonthSheet(manager, "2026-10", at("18:00"));
+    const cell = sheet.rows.find(r => r.id === employee.id)?.cells.find(c => c.key === day);
+    expect(cell).toMatchObject({status:"Present",worked:480,note:null,hasNote:null});
+    expect(sheet.rows.some(r=>r.id===owner.id)).toBe(false);
+    expect(sheet.rows.find(r=>r.id===employee.id)?.cells.at(-1)?.status).toBe("Upcoming");
+    const ownerSheet = await teamMonthSheet(owner,"2026-10",at("18:00"));
+    expect(ownerSheet.rows.find(r=>r.id===employee.id)?.cells.find(c=>c.key===day)?.hasNote).toBe(true);
+    await expect(teamMonthSheet(employee,"2026-10",at("18:00"))).rejects.toMatchObject({code:"FORBIDDEN"});
+    await expect(correctDay(manager,cell!.dayId!,{},null,at("18:00"))).rejects.toMatchObject({code:"FORBIDDEN"});
   });
 });

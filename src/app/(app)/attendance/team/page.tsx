@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requirePermission } from "@/lib/auth/current-user";
-import { ROLE_LABELS } from "@/lib/auth/permissions";
+import { can, ROLE_LABELS } from "@/lib/auth/permissions";
 import { STATE_LABELS } from "@/lib/attendance/compute";
 import { formatMinutes, istDateKey, istTimeOfDay } from "@/lib/dates";
 import { teamToday } from "@/services/attendance";
+import { AttendanceRefresh } from "@/components/attendance-refresh";
 import { AttendanceTabs } from "../tabs";
 
 export const metadata: Metadata = { title: "Team attendance" };
@@ -17,8 +18,9 @@ const BADGE = {
 } as const;
 
 export default async function TeamAttendancePage() {
-  const actor = await requirePermission("attendance.viewAll");
+  const actor = await requirePermission("attendance.teamRead");
   const team = await teamToday(actor);
+  const owner = can(actor.role, "attendance.viewAll");
   const month = istDateKey(new Date()).slice(0, 7);
   const counts = {
     working: team.filter((m) => m.summary.state === "WORKING").length,
@@ -28,9 +30,11 @@ export default async function TeamAttendancePage() {
   };
 
   return (
-    <div className="max-w-6xl space-y-6">
+    <div className="space-y-5">
       <h1 className="page-title">Attendance</h1>
-      <AttendanceTabs active="/attendance/team" owner />
+      <AttendanceTabs active="/attendance/team" owner={owner} manager />
+      <AttendanceRefresh />
+      <div className="flex items-center justify-between"><div><h2 className="font-semibold">Today’s overview</h2><p className="text-xs text-muted">{istDateKey(new Date())} · IST</p></div><span className="inline-flex items-center gap-2 text-xs font-medium text-success"><span className="h-2 w-2 rounded-full bg-success motion-safe:animate-pulse" />Live · refreshes every 30s</span></div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Count label="Working now" value={counts.working} />
         <Count label="On break" value={counts.onBreak} />
@@ -58,7 +62,9 @@ export default async function TeamAttendancePage() {
                   <div className="text-xs text-muted">{ROLE_LABELS[m.role as keyof typeof ROLE_LABELS]}</div>
                 </td>
                 <td className="px-4 py-2">
-                  <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${BADGE[m.summary.state]}`}>
+                  <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ${BADGE[m.summary.state]}`}>
+                    {m.summary.state === "WORKING" && <span className="h-2 w-2 rounded-full bg-success motion-safe:animate-pulse" />}
+                    {m.summary.state === "ON_BREAK" && <span className="h-2 w-2 rounded-full bg-warning motion-safe:animate-pulse" />}
                     {m.onLeave && m.summary.state === "NOT_STARTED" ? "On leave" : STATE_LABELS[m.summary.state]}
                   </span>
                 </td>
@@ -67,7 +73,7 @@ export default async function TeamAttendancePage() {
                 <td className="px-4 py-2 font-medium tabular-nums">{m.summary.firstLoginAt ? formatMinutes(m.summary.workedMinutes) : ""}</td>
                 <td className="px-4 py-2 tabular-nums">{m.summary.state === "LOGGED_OUT" && m.summary.lastLogoutAt ? istTimeOfDay(m.summary.lastLogoutAt) : ""}</td>
                 <td className="px-4 py-2 text-right">
-                  <Link href={`/attendance/people/${m.userId}?month=${month}`} className="text-brand hover:underline">Monthly sheet</Link>
+                  <Link href={owner ? `/attendance/people/${m.userId}?month=${month}` : `/attendance/monthly?month=${month}`} className="text-brand hover:underline">{owner ? "Monthly sheet" : "Team sheet"}</Link>
                 </td>
               </tr>
             ))}
