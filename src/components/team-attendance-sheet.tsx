@@ -14,7 +14,7 @@ const shades: Record<TeamCell["status"],string> = {
 function issue(c: TeamCell, today: string) {
   return c.status === "Absent" || c.autoStopped || (c.hasNote === false && (c.key < today || c.status === "Present"));
 }
-const summaryHead = ["WD","Present","Absent","Leave","Half days","Off","Holiday","Breaks","Worked","Auto-stop"];
+const summaryHead = ["WD","Leave","Half days","Off","Holiday","Breaks","Auto-stop"];
 
 export function TeamAttendanceSheet({ rows, calendar, today, month, owner }: {
   rows: TeamRow[]; calendar: { key: string; weeklyOff: boolean; holiday: string | null }[]; today: string; month: string; owner: boolean;
@@ -56,7 +56,9 @@ export function TeamAttendanceSheet({ rows, calendar, today, month, owner }: {
             {calendar.map(d=><th scope="col" key={d.key} className={"min-w-20 border-b border-border bg-surface px-2 py-2 "+(d.key===today?"text-brand":"")}>{formatDayKey(d.key,{day:"numeric",month:"short"})}<div className="font-normal">{d.holiday??formatDayKey(d.key,{weekday:"short"})}</div></th>)}
             {summaryHead.map(h=><th scope="col" key={h} className="whitespace-nowrap border-b border-l border-border bg-surface px-3 py-2">{h}</th>)}
             {owner && <th scope="col" className="border-b border-border bg-surface px-3 py-2">Missing notes</th>}
-            <th scope="col" className="sticky right-0 z-30 border-b border-l border-border bg-surface px-3 py-2">Total hours</th>
+            <th scope="col" className="sticky right-[152px] z-30 w-[64px] min-w-[64px] border-b border-l border-border bg-surface px-2 py-2">Present</th>
+            <th scope="col" className="sticky right-[88px] z-30 w-[64px] min-w-[64px] border-b border-l border-border bg-surface px-2 py-2">Absent</th>
+            <th scope="col" className="sticky right-0 z-30 w-[88px] min-w-[88px] border-b border-l border-border bg-surface px-2 py-2">Total hours</th>
           </tr>
         </thead>
         <tbody>
@@ -71,10 +73,12 @@ export function TeamAttendanceSheet({ rows, calendar, today, month, owner }: {
                 {c.hasNote===false && (c.key<today||c.status==="Present") && <div className="mt-1 text-amber-800">Note pending</div>}
               </button>}
             </td>)}
-            {[r.totals.scheduled,r.totals.present,r.totals.absent,r.totals.leave,r.totals.halfDays,r.totals.off,r.totals.holiday,formatMinutes(r.totals.breaks),formatMinutes(r.totals.worked),r.totals.autoStopped,...(owner?[r.totals.missingNotes]:[])].map((v,i)=><td key={i} className="whitespace-nowrap border-b border-l border-border px-3 py-2 text-center tabular-nums">{v}</td>)}
-            <td className="sticky right-0 z-10 whitespace-nowrap border-b border-l border-border bg-surface px-3 py-2 text-center font-semibold tabular-nums">{formatMinutes(r.totals.worked)}</td>
+            {[r.totals.scheduled,r.totals.leave,r.totals.halfDays,r.totals.off,r.totals.holiday,formatMinutes(r.totals.breaks),r.totals.autoStopped,...(owner?[r.totals.missingNotes]:[])].map((v,i)=><td key={i} className="whitespace-nowrap border-b border-l border-border px-3 py-2 text-center tabular-nums">{v}</td>)}
+            <td className="sticky right-[152px] z-10 w-[64px] min-w-[64px] border-b border-l border-border bg-surface px-2 py-2 text-center tabular-nums text-success">{r.totals.present}</td>
+            <td className="sticky right-[88px] z-10 w-[64px] min-w-[64px] border-b border-l border-border bg-surface px-2 py-2 text-center tabular-nums text-danger">{r.totals.absent}</td>
+            <td className="sticky right-0 z-10 w-[88px] min-w-[88px] whitespace-nowrap border-b border-l border-border bg-surface px-2 py-2 text-center font-semibold tabular-nums">{formatMinutes(r.totals.worked)}</td>
           </tr>)}
-          {!visible.length && <tr><td className="p-4 text-muted" colSpan={calendar.length+summaryHead.length+(owner?3:2)}>No matching employees.</td></tr>}
+          {!visible.length && <tr><td className="p-4 text-muted" colSpan={calendar.length+summaryHead.length+(owner?5:4)}>No matching employees.</td></tr>}
         </tbody>
       </table>
     </div>

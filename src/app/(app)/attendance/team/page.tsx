@@ -41,6 +41,14 @@ export default async function TeamAttendancePage() {
         <Count label="Not logged in yet" value={counts.notIn} />
         <Count label="On leave today" value={counts.onLeave} />
       </div>
+      <div className="card p-3">
+        <div className="flex items-center justify-between text-sm"><span className="font-medium">Team availability</span><span className="tabular-nums text-success">{team.length ? Math.round(counts.working / team.length * 100) : 0}% working</span></div>
+        <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-background" aria-hidden="true">
+          <span className="bg-success" style={{width: (team.length ? counts.working/team.length*100 : 0)+"%"}} />
+          <span className="bg-warning" style={{width: (team.length ? counts.onBreak/team.length*100 : 0)+"%"}} />
+        </div>
+        <div className="mt-2 text-xs text-muted">{counts.working} working · {counts.onBreak} on break · {counts.notIn} not logged in · {counts.onLeave} on leave · {team.length} employees</div>
+      </div>
       <div className="card overflow-x-auto p-0">
         <table className="w-full text-sm">
           <thead className="border-b border-border bg-background/60 text-left text-xs tracking-wide text-muted uppercase">
@@ -58,8 +66,7 @@ export default async function TeamAttendancePage() {
             {team.map((m) => (
               <tr key={m.userId} className="border-b border-border last:border-0 transition hover:bg-background/60">
                 <td className="px-4 py-2">
-                  <div className="font-medium">{m.name}</div>
-                  <div className="text-xs text-muted">{ROLE_LABELS[m.role as keyof typeof ROLE_LABELS]}</div>
+                  <div className="flex items-center gap-3"><span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand/10 text-xs font-semibold text-brand">{m.name.split(/\s+/).slice(0,2).map(s=>s[0]).join("").toUpperCase()}</span><div><div className="font-medium">{m.name}</div><div className="text-xs text-muted">{ROLE_LABELS[m.role as keyof typeof ROLE_LABELS]}</div></div></div>
                 </td>
                 <td className="px-4 py-2">
                   <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ${BADGE[m.summary.state]}`}>

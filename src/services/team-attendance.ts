@@ -47,8 +47,7 @@ export async function teamMonthSheet(actor: SessionUser, month: string, now = ne
       const effective = d ? effectiveEvents(d.events, d.corrections) : [];
       const s = d ? summarizeDay(effective, now) : null;
       const hasLogin = !!s?.firstLoginAt && key <= today;
-      const last = effective.at(-1);
-      const autoStopped = !!d && (d.autoClosed || !!last && d.events.some(e => e.id === last.id && e.note === IDLE_STOP_NOTE));
+      const autoStopped = !!d && (d.autoClosed || effective.some(event => d.events.some(e => e.id === event.id && e.note === IDLE_STOP_NOTE)));
       const matching = ownLeaves.filter(l => key >= keyFromDbDate(l.fromDate) && key <= keyFromDbDate(l.toDate));
       const approvedLeave = !weeklyOff && !holiday && matching.length > 0;
       const halfDay = approvedLeave && matching.every(l => l.halfDay);
