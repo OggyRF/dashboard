@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { istClock } from "@/lib/ist-format";
 import { PenSquare } from "lucide-react";
 import { Avatar } from "@/components/avatar";
 import type { SessionUser } from "@/services/auth";
@@ -61,5 +62,5 @@ function shortWhen(date: Date) {
   const tz = "Asia/Kolkata";
   const day = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(d);
   const sameDay = day(date) === day(new Date());
-  return new Intl.DateTimeFormat("en-IN", sameDay ? { timeZone: tz, hour: "2-digit", minute: "2-digit" } : { timeZone: tz, day: "numeric", month: "short" }).format(date);
+  return sameDay ? istClock(date) : new Intl.DateTimeFormat("en-IN", { timeZone: tz, day: "numeric", month: "short" }).format(date);
 }

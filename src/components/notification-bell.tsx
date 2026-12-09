@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { istShortDateTime } from "@/lib/ist-format";
 import Link from "next/link";
 import { Bell } from "lucide-react";
 import { markNotificationsReadAction } from "@/server/actions/messages";
@@ -56,5 +57,5 @@ export function NotificationBell({ items, unread }: { items: NotificationItem[];
 }
 
 function when(date: Date | string) {
-  return new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(date));
+  return istShortDateTime(date);
 }

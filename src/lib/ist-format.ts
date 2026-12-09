@@ -27,3 +27,10 @@ export function istShortDateTime(date: Date | string) {
   const d = ist(date);
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}, ${istClock(date)}`;
 }
+
+// Convert the visible 12-hour correction controls to the server's unchanged HH:mm contract.
+export function to24Hour(hour:string,minute:string,period:"AM"|"PM"):string {
+  const h=Number(hour),m=Number(minute);
+  if(!/^\d{1,2}$/.test(hour)||!/^\d{1,2}$/.test(minute)||h<1||h>12||m<0||m>59)return "";
+  return String(h%12+(period==="PM"?12:0)).padStart(2,"0")+":"+String(m).padStart(2,"0");
+}

@@ -1,6 +1,8 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { to24Hour } from "@/lib/ist-format";
+import { FeedbackButton } from "@/components/feedback";
 import { correctDayAction } from "@/server/actions/attendance";
 
 type Kind = "CHANGE_TIME" | "ADD_EVENT" | "REMOVE_EVENT";
@@ -8,6 +10,9 @@ type Kind = "CHANGE_TIME" | "ADD_EVENT" | "REMOVE_EVENT";
 export function CorrectionForms({ dayId, events }: { dayId: string; events: { id: string; label: string }[] }) {
   const [kind, setKind] = useState<Kind>(events.length ? "CHANGE_TIME" : "ADD_EVENT");
   const [state, action, pending] = useActionState(correctDayAction, undefined);
+  const [hour,setHour]=useState("");
+  const [minute,setMinute]=useState("00");
+  const [period,setPeriod]=useState<"AM"|"PM">("AM");
 
   return (
     <form action={action} className="card space-y-4">
@@ -50,8 +55,7 @@ export function CorrectionForms({ dayId, events }: { dayId: string; events: { id
         )}
         {kind !== "REMOVE_EVENT" && (
           <div>
-            <label htmlFor="time" className="label">{kind === "CHANGE_TIME" ? "Correct time (IST)" : "Time (IST)"}</label>
-            <input id="time" name="time" type="time" required defaultValue={state?.time} className="field" />
+            <fieldset><legend className="label">{kind === "CHANGE_TIME" ? "Correct time (IST)" : "Time (IST)"}</legend><input type="hidden" name="time" value={to24Hour(hour,minute,period)}/><div className="grid grid-cols-3 gap-1"><select aria-label="Hour" required value={hour} onChange={e=>setHour(e.target.value)} className="field"><option value="">Hour</option>{Array.from({length:12},(_,i)=>String(i+1)).map(h=><option key={h}>{h}</option>)}</select><select aria-label="Minute" value={minute} onChange={e=>setMinute(e.target.value)} className="field">{Array.from({length:60},(_,i)=>String(i).padStart(2,"0")).map(m=><option key={m}>{m}</option>)}</select><select aria-label="AM or PM" value={period} onChange={e=>setPeriod(e.target.value as "AM"|"PM")} className="field"><option>AM</option><option>PM</option></select></div></fieldset>
           </div>
         )}
         <div className="sm:col-span-3">
@@ -61,7 +65,7 @@ export function CorrectionForms({ dayId, events }: { dayId: string; events: { id
       </div>
       {state?.error && <p role="alert" className="text-sm text-danger">{state.error}</p>}
       {state?.ok && <p className="text-sm text-success">{state.ok}</p>}
-      <button type="submit" disabled={pending} className="btn-primary">{pending ? "Saving…" : "Save correction"}</button>
+      <FeedbackButton type="submit" disabled={pending} className="btn-primary">{pending ? "Saving…" : "Save correction"}</FeedbackButton>
     </form>
   );
 }

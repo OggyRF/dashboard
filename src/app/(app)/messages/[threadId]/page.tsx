@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { istShortDateTime } from "@/lib/ist-format";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { Avatar } from "@/components/avatar";
@@ -57,5 +58,5 @@ export default async function ThreadPage({ params }: PageProps<"/messages/[threa
 }
 
 function when(date: Date) {
-  return new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(date);
+  return istShortDateTime(date);
 }
