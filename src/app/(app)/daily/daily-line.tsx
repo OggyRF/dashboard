@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { CheckCircle2, Circle, ExternalLink, Link2, LoaderCircle, Play, Sparkles, Undo2 } from "lucide-react";
+import { useFeedback, FeedbackButton } from "@/components/feedback";
 import { Avatar } from "@/components/avatar";
 import { formatDayKey } from "@/lib/dates";
 import { istClock } from "@/lib/ist-format";
@@ -63,6 +64,7 @@ export function DailyLine({ line, canWork, onRemove }: { line: Line; canWork: bo
 const unitName = (line: Line) => (line.activity && line.work !== "OTHER" ? line.activity.name : (line.details ?? "Task"));
 
 function UnitRow({ line, unit, canWork }: { line: Line; unit: Unit; canWork: boolean }) {
+  const notify=useFeedback();
   const [linking, setLinking] = useState(false);
   const [proof, setProof] = useState("");
   const [message, setMessage] = useState<{ error?: string; ok?: string } | null>(null);
@@ -73,7 +75,8 @@ function UnitRow({ line, unit, canWork }: { line: Line; unit: Unit; canWork: boo
     startTransition(async () => {
       const r = await fn();
       setMessage(r?.error ? r : null);
-      if (r?.ok) after?.();
+      if (r?.error) notify(r.error,true);
+      if (r?.ok) {notify(r.ok);after?.();}
     });
   }
   function complete() {
@@ -122,14 +125,14 @@ function UnitRow({ line, unit, canWork }: { line: Line; unit: Unit; canWork: boo
         {canWork && (
           <div className="ml-auto flex items-center gap-2">
             {unit.status === "TODO" && (
-              <button type="button" disabled={pending} onClick={() => run(() => startUnitAction(line.id, unit.n))} className="btn-secondary px-3 py-1.5 text-xs">
+              <FeedbackButton busy={pending} type="button" disabled={pending} onClick={() => run(() => startUnitAction(line.id, unit.n))} className="btn-secondary px-3 py-1.5 text-xs">
                 <Play className="h-3.5 w-3.5" />Mark working
-              </button>
+              </FeedbackButton>
             )}
             {unit.status === "WORKING" && !linking && (
-              <button type="button" disabled={pending} onClick={complete} className="btn-primary px-3 py-1.5 text-xs">
+              <FeedbackButton busy={pending} type="button" disabled={pending} onClick={complete} className="btn-primary px-3 py-1.5 text-xs">
                 <CheckCircle2 className="h-3.5 w-3.5" />Mark completed
-              </button>
+              </FeedbackButton>
             )}
             {unit.status !== "TODO" && !linking && (
               <button type="button" disabled={pending} onClick={undo} className="rounded-lg p-1.5 text-muted hover:bg-background hover:text-danger" aria-label={unit.status === "DONE" ? "Reopen" : "Stop working"} title={unit.status === "DONE" ? "Reopen" : "Stop working"}>

@@ -1,8 +1,9 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/feedback-link";
 import { useEffect, useState, useTransition } from "react";
 import { Coffee, Info, Laptop, LogIn, LogOut, NotebookPen, Play, Timer, type LucideIcon } from "lucide-react";
+import { useFeedback, FeedbackButton } from "@/components/feedback";
 import { useNowSecond } from "@/components/clock";
 import { useIsDesktop } from "@/components/presence";
 import { IDLE_STOP_MINUTES } from "@/lib/attendance/presence";
@@ -29,6 +30,8 @@ const ALLOWANCE_SECONDS = BREAK_ALLOWANCE_MINUTES * 60;
 // Attendance buttons and live timers. Times come from the server; the browser
 // only counts on from the server's last answer, second by second.
 export function AttendanceControl({ initial, size = "compact" }: { initial: TodayView; size?: "compact" | "large" }) {
+  const notify = useFeedback();
+  const [activeAction,setActiveAction] = useState<EventType|null>(null);
   const [today, setToday] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -46,12 +49,14 @@ export function AttendanceControl({ initial, size = "compact" }: { initial: Toda
   const sinceLogin = live && sessionStart !== null && second !== null ? Math.max(0, second - sessionStart) : 0;
 
   function press(type: EventType, note?: string) {
+    if(pending) return;
+    setActiveAction(type);
     // Log out first asks what was done today.
     if (type === "LOGOUT" && note === undefined) {
       startTransition(async () => {
         const latest = await loadTodayReportAction();
         if (latest.today) setToday(latest.today);
-        if (latest.error) setError(latest.error);
+        if (latest.error) {setError(latest.error);notify(latest.error,true);}
         setAskNote(true);
       });
       return;
@@ -59,9 +64,10 @@ export function AttendanceControl({ initial, size = "compact" }: { initial: Toda
     setError(null);
     startTransition(async () => {
       const result = await pressAttendanceButton(type, note);
-      if (result.error) setError(result.error);
+      if (result.error) {setError(result.error);notify(result.error,true);}
       if (result.today) {
         setToday(result.today);
+        notify(({LOGIN:"Attendance started",BREAK_START:"Break started",BREAK_END:"Work resumed",LOGOUT:"Attendance ended and work report saved"})[type]);
         setAskNote(false);
       }
     });
@@ -82,10 +88,10 @@ export function AttendanceControl({ initial, size = "compact" }: { initial: Toda
   const buttons = !desktop ? [] : today.allowed.map((type) => {
     const Icon = BUTTONS[type].icon;
     return (
-      <button key={type} type="button" disabled={pending || (type === "LOGIN" && today.pendingReports.length > 0)} onClick={() => press(type)} className={`${BUTTONS[type].style} ${size === "compact" ? "py-1.5" : "px-6 py-3 text-base"}`}>
+      <FeedbackButton key={type} busy={pending&&activeAction===type} type="button" disabled={pending || (type === "LOGIN" && today.pendingReports.length > 0)} onClick={() => press(type)} className={`${BUTTONS[type].style} ${size === "compact" ? "py-1.5" : "px-6 py-3 text-base"}`}>
         <Icon className={size === "compact" ? "h-4 w-4" : "h-5 w-5"} />
         {BUTTONS[type].label}
-      </button>
+      </FeedbackButton>
     );
   });
   const reportLink = today.pendingReports.length > 0 ? <Link href="/attendance#work-reports" className="text-sm font-medium text-warning underline">Complete {today.pendingReports.length} pending work report(s) to start attendance</Link> : null;
@@ -239,7 +245,7 @@ function WorkNoteDialog({ dayKey, initial, pending, error, onCancel, onSubmit }:
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="work-note-title">
       <form
-        className="w-full max-w-lg space-y-3 rounded-2xl bg-surface p-5 shadow-xl"
+        className="feedback-popup w-full max-w-lg space-y-3 rounded-2xl bg-surface p-5 shadow-xl"
         onSubmit={(e) => {
           e.preventDefault();
           if (!short) onSubmit(note.trim());

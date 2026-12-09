@@ -46,7 +46,7 @@ export default async function AnalyticsPage({ params, searchParams }: PageProps<
         <h2 className="text-lg font-bold">{data.source ? "Change Google Analytics property" : "Link Google Analytics"}</h2>
         {!connected ? (
           <p className="text-sm text-muted">
-            Google is not connected yet.{" "}
+            {!googleConfigured() ? "Google is not configured in this deployment. Existing property links are preserved." : "Google is not connected yet."}{" "}
             {can(user.role, "google.connect") ? <Link href="/settings/google" className="font-semibold text-brand">Connect it in Settings › Google</Link> : "An owner can connect it in Settings › Google."}
           </p>
         ) : !canEdit ? (
@@ -92,7 +92,7 @@ export default async function AnalyticsPage({ params, searchParams }: PageProps<
       </section>
 
       {data.error || !v ? (
-        <section role="alert" className="card text-sm text-danger">{data.error ?? "Google Analytics returned nothing."}</section>
+        <section role="alert" className="card space-y-2 text-sm"><h3 className="font-semibold text-warning">Google Analytics unavailable</h3><p className="text-muted">{data.error ?? "Google Analytics returned nothing."}</p>{can(user.role, "google.connect") && <Link href="/settings/google" className="font-semibold text-brand hover:underline">Google connection settings</Link>}</section>
       ) : (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">

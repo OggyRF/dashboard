@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/feedback-link";
 import { redirect } from "next/navigation";
 import { LogOut } from "lucide-react";
 import { AttendanceControl } from "@/components/attendance-control";

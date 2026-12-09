@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/feedback-link";
 import { requirePermission } from "@/lib/auth/current-user";
 
 export const metadata: Metadata = { title: "Settings" };

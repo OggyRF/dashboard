@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/feedback-link";
 import { Plus } from "lucide-react";
 import { AutoSubmitSelect } from "@/components/auto-submit-select";
 import { TaskTable } from "@/components/task-bits";

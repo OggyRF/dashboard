@@ -5,6 +5,7 @@ import "@fontsource/poppins/600.css";
 import "@fontsource/poppins/700.css";
 import "@fontsource/poppins/800.css";
 import "./globals.css";
+import { FeedbackProvider } from "@/components/feedback";
 
 export const metadata: Metadata = {
   title: { default: "HI Digital Team", template: "%s · HI Digital Team" },
@@ -15,7 +16,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className="h-full antialiased">
-      <body className="min-h-full">{children}</body>
+      <body className="min-h-full"><FeedbackProvider>{children}</FeedbackProvider></body>
     </html>
   );
 }

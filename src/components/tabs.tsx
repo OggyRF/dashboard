@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/feedback-link";
 
 export function Tabs({ tabs, active }: { tabs: { href: string; label: string }[]; active: string }) {
   return (

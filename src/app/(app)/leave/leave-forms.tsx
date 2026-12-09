@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useFeedbackActionState, FeedbackButton } from "@/components/feedback";
 import { applyForLeaveAction, cancelLeaveAction, decideLeaveAction } from "@/server/actions/leave";
 import { LeaveCalendar } from "./leave-calendar";
 
@@ -9,7 +10,7 @@ type CalendarProps = Omit<Parameters<typeof LeaveCalendar>[0], "onPick" | "picke
 export function ApplyForLeave({ calendar }: { calendar: CalendarProps }) {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
-  const [state, action, pending] = useActionState(applyForLeaveAction, undefined);
+  const [state, action, pending] = useFeedbackActionState(applyForLeaveAction, undefined);
   const single = from !== "" && from === to;
 
   return (
@@ -46,14 +47,14 @@ export function ApplyForLeave({ calendar }: { calendar: CalendarProps }) {
         </div>
         {state?.error && <p role="alert" className="text-sm text-danger">{state.error}</p>}
         {state?.ok && <p className="text-sm text-success">{state.ok}</p>}
-        <button type="submit" disabled={pending} className="btn-primary">{pending ? "Sending…" : "Request leave"}</button>
+        <FeedbackButton type="submit" disabled={pending} className="btn-primary">{pending ? "Sending…" : "Request leave"}</FeedbackButton>
       </form>
     </div>
   );
 }
 
 export function CancelLeave({ id }: { id: string }) {
-  const [state, action, pending] = useActionState(cancelLeaveAction, undefined);
+  const [state, action, pending] = useFeedbackActionState(cancelLeaveAction, undefined);
   return (
     <form
       action={action}
@@ -63,23 +64,23 @@ export function CancelLeave({ id }: { id: string }) {
       }}
     >
       <input type="hidden" name="id" value={id} />
-      <button type="submit" disabled={pending} className="btn-secondary px-2.5 py-1 text-xs text-danger">
+      <FeedbackButton type="submit" disabled={pending} className="btn-secondary px-2.5 py-1 text-xs text-danger">
         {pending ? "Cancelling…" : "Cancel leave"}
-      </button>
+      </FeedbackButton>
       {state?.error && <span className="ml-2 text-xs text-danger">{state.error}</span>}
     </form>
   );
 }
 
 export function DecideLeave({ id }: { id: string }) {
-  const [state, action, pending] = useActionState(decideLeaveAction, undefined);
+  const [state, action, pending] = useFeedbackActionState(decideLeaveAction, undefined);
   if (state?.ok) return <span className="text-sm text-success">{state.ok}</span>;
   return (
     <form action={action} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="id" value={id} />
       <input name="note" placeholder="Note (needed to reject)" className="field w-56 py-1" />
-      <button type="submit" name="decision" value="approve" disabled={pending} className="btn-primary py-1">Approve</button>
-      <button type="submit" name="decision" value="reject" disabled={pending} className="btn-danger py-1">Reject</button>
+      <FeedbackButton type="submit" name="decision" value="approve" disabled={pending} className="btn-primary py-1">Approve</FeedbackButton>
+      <FeedbackButton type="submit" name="decision" value="reject" disabled={pending} className="btn-danger py-1">Reject</FeedbackButton>
       {state?.error && <span role="alert" className="text-sm text-danger">{state.error}</span>}
     </form>
   );

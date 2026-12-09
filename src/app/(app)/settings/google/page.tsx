@@ -22,7 +22,7 @@ export default async function GooglePage({ searchParams }: PageProps<"/settings/
   const user = await requirePermission("google.connect");
   const query = await searchParams;
   const { configured, connection } = await googleStatus(user);
-  const connected = !!connection && !connection.brokenAt;
+  const connected = configured && !!connection && !connection.brokenAt;
   let sites: GscSite[] = [];
   let sitesError: string | null = null;
   if (connected) {
@@ -75,9 +75,10 @@ export default async function GooglePage({ searchParams }: PageProps<"/settings/
           <>
             <div className="flex items-center gap-2 font-semibold"><PlugZap className="h-5 w-5 text-muted" />Waiting for the Google keys</div>
             <p className="text-sm text-muted">
-              Add <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code> and <code>TOKEN_ENCRYPTION_KEY</code> in Vercel under Settings › Environment Variables, then redeploy. The steps are in the project chat.
+              Google credentials are not configured for this deployment. Your saved account and linked properties have not been changed. Configure the correct environment in Vercel and redeploy.
             </p>
-          </>
+            {!configured && connection && <p className="text-sm text-muted">Saved account: {connection.email}. Use your configured production dashboard to manage the connection; do not reconnect from an unconfigured preview.</p>}
+        </>
         ) : connected ? (
           <>
             <div className="flex flex-wrap items-center justify-between gap-3">

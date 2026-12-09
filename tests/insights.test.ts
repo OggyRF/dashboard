@@ -110,6 +110,32 @@ describe("Website insights", () => {
     expect(view.rows[2]).toMatchObject({ organicUsers: 0, clicks: 0, da: null });
   });
 
+  it("renders saved metrics even when Google credentials are missing or the stored token cannot be decrypted", async () => {
+    const { aarif, client } = await setup();
+    await db.googleConnection.create({ data: { id:"agency", email:"agency@gmail.com", refreshTokenEnc:encryptSecret("refresh"), connectedById:aarif.id } });
+    await setClientProperty(aarif,client.id,"properties/111",null,new Date(),"GA4");
+    await setClientProperty(aarif,client.id,"sc-domain:iitb.example",null,on("2026-10-26"));
+    const gsc=await db.clientDataSource.findFirstOrThrow({where:{kind:"GSC"}});
+    await db.gscDailyTotal.create({data:{dataSourceId:gsc.id,date:dateFromKey("2026-10-01"),clicks:42,impressions:500,position:9}});
+    await saveWebsiteMetrics(aarif,client.id,{month:"2026-10",da:"14"},null,on("2026-10-26"));
+    const original=process.env.TOKEN_ENCRYPTION_KEY;
+    const log=vi.spyOn(console,"error").mockImplementation(()=>{});
+    try {
+      delete process.env.TOKEN_ENCRYPTION_KEY;
+      const missing=await clientInsights(aarif,client.id,on("2026-10-26"));
+      expect(missing.ga4Error).toMatch(/not configured/);
+      expect(missing.rows[0]).toMatchObject({organicUsers:null,aiSessions:null,clicks:42,da:14});
+      process.env.TOKEN_ENCRYPTION_KEY="a different long random encryption key";
+      const mismatched=await clientInsights(aarif,client.id,on("2026-10-26"));
+      expect(mismatched.ga4Error).toMatch(/could not be loaded/);
+      expect(mismatched.rows[0]).toMatchObject({organicUsers:null,aiSessions:null,clicks:42,da:14});
+      expect(await db.googleConnection.findUniqueOrThrow({where:{id:"agency"}})).toMatchObject({brokenAt:null});
+    } finally {
+      if(original===undefined)delete process.env.TOKEN_ENCRYPTION_KEY;else process.env.TOKEN_ENCRYPTION_KEY=original;
+      log.mockRestore();
+    }
+  });
+
   it("asks Moz only once a month, even when checked again", async () => {
     const { aarif, client } = await setup();
     await checkWebsiteNow(aarif, client.id, on("2026-10-26"));
