@@ -76,7 +76,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
             <Tile label="On leave" icon={Plane} tone="bg-brand/10 text-brand" value={team.filter((m) => m.onLeave).length} />
           </div>
           {pending.length > 0 && (
-            <Link href="/leave" className="mt-5 flex items-center justify-between rounded-xl bg-warning/10 px-4 py-3 text-sm font-semibold text-warning transition hover:bg-warning/15">
+            <Link href="/attendance/leave" className="mt-5 flex items-center justify-between rounded-xl bg-warning/10 px-4 py-3 text-sm font-semibold text-warning transition hover:bg-warning/15">
               {pending.length} leave request{pending.length === 1 ? "" : "s"} waiting for approval
               <ArrowRight className="h-4 w-4" />
             </Link>
@@ -137,7 +137,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
         <section className="card">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="flex items-center gap-2 text-lg font-bold"><IconBadge icon={CalendarDays} />My leave</h2>
-            <CardLink href="/leave">Apply</CardLink>
+            <CardLink href="/attendance/leave">Apply</CardLink>
           </div>
           {upcomingLeave.length === 0 ? (
             <p className="text-sm text-muted">No upcoming leave.</p>

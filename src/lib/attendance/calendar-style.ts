@@ -21,3 +21,11 @@ export function monthGrid(month: string): (string|null)[] {
   while(cells.length%7)cells.push(null);
   return cells;
 }
+
+export const CALENDAR_GRID = "grid min-w-[620px] grid-cols-7 gap-1.5";
+export const CALENDAR_TILE = "flex min-w-0 flex-col items-start gap-1 rounded-lg border border-border/70 p-2 text-left hover:ring-1 hover:ring-brand";
+export const LEAVE_APPROVED_SURFACE = "bg-violet-50 text-violet-800";
+export const LEAVE_PENDING_SURFACE = "bg-amber-50 text-amber-800";
+export function calendarDateStyle(key:string,today:string,off:boolean) {
+  return off ? HOLIDAY_NUMBER : key===today ? "text-brand" : "";
+}

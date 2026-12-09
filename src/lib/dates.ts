@@ -1,3 +1,4 @@
+import { istClock } from "@/lib/ist-format";
 import { APP_TIME_ZONE } from "@/lib/time";
 
 // Calendar dates are handled as "YYYY-MM-DD" keys in India time. PostgreSQL
@@ -31,12 +32,7 @@ export function istDateTime(key: string, hhmm: string): Date {
 }
 
 export function istTimeOfDay(date: Date): string {
-  return new Intl.DateTimeFormat("en-GB", {
-    timeZone: APP_TIME_ZONE,
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).format(date);
+  return istClock(date);
 }
 
 export function addDays(key: string, days: number): string {

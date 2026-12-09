@@ -16,8 +16,7 @@ export type NavItem = {
 // the server checks permissions again on every page and action.
 export const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Home", permission: "dashboard.view", phase: 0 },
-  { href: "/attendance", label: "Attendance", permission: ["attendance.own", "attendance.viewAll"], phase: 1 },
-  { href: "/leave", label: "Leave", permission: "leave.apply", phase: 1, badge: "leave" },
+  { href: "/attendance", label: "Attendance", permission: ["attendance.own", "attendance.viewAll"], phase: 1, badge: "leave" },
   { href: "/messages", label: "Messages", permission: "messages.sendToOwners", phase: 1, badge: "messages" },
   { href: "/chat", label: "Chat", permission: "chat.use", phase: 2, badge: "chat" },
   { href: "/clients", label: "Clients", permission: "clients.browse", phase: 2 },

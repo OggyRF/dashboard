@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import {
   BarChart3,
   Briefcase,
-  CalendarDays,
   ClipboardList,
   ListChecks,
   Clock3,
@@ -24,7 +23,6 @@ import type { NavItem } from "@/lib/nav";
 const ICONS: Record<string, LucideIcon> = {
   "/": House,
   "/attendance": Clock3,
-  "/leave": CalendarDays,
   "/messages": Mail,
   "/chat": Hash,
   "/clients": Briefcase,

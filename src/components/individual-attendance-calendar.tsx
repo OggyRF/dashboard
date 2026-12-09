@@ -1,7 +1,7 @@
 "use client";
 import Link from "@/components/feedback-link";
 import { useEffect, useState } from "react";
-import { cellLabel, cellShade, HOLIDAY_NUMBER, monthGrid, WEEKDAYS } from "@/lib/attendance/calendar-style";
+import { cellLabel, cellShade, HOLIDAY_NUMBER, monthGrid, WEEKDAYS, CALENDAR_GRID, CALENDAR_TILE, calendarDateStyle } from "@/lib/attendance/calendar-style";
 import { formatDayKey, formatMinutes, formatMonth } from "@/lib/dates";
 import { ROLE_LABELS } from "@/lib/auth/permissions";
 import type { TeamRow } from "@/services/team-attendance";
@@ -30,13 +30,13 @@ export function IndividualAttendanceCalendar({row,month,today,workingDays,owner,
       <button type="button" className="btn-secondary" onClick={()=>window.print()}>Print / Save PDF</button>
     </div>
     <div className="card overflow-x-auto p-2 attendance-calendar-print">
-      <div className="grid min-w-[620px] grid-cols-7 gap-1.5 print:min-w-0">
+      <div className={CALENDAR_GRID+" print:min-w-0"}>
         {WEEKDAYS.map((day,i)=><div key={day} className={"p-2 text-center text-xs font-semibold "+(i===0?HOLIDAY_NUMBER:"text-muted")}>{day}</div>)}
         {monthGrid(month).map((key,i)=>{
           const c=key?byKey.get(key):undefined;
           if(!key||!c)return <div key={"empty-"+i} className="rounded-md bg-background min-h-14"/>;
-          return <button type="button" key={key} onClick={()=>setSelected(key)} aria-label={formatDayKey(key)+" "+cellLabel(c)} className={"flex flex-col items-start gap-1 rounded-lg border border-border/70 p-2 text-left hover:ring-1 hover:ring-brand "+cellShade(c)+(compact?" min-h-[72px]":" min-h-[126px]")+(selected===key?" ring-2 ring-brand":"")}>
-            <div className="flex w-full items-center justify-between"><span className={"text-lg font-semibold "+(c.holiday||c.weeklyOff?HOLIDAY_NUMBER:key===today?"text-brand":"")}>{Number(key.slice(8))}</span>{(c.status==="Working"&&!c.connectionInterrupted||c.status==="On break")&&<span className={"h-2 w-2 rounded-full motion-safe:animate-pulse "+(c.status==="Working"?"bg-success":"bg-warning")}/>}</div>
+          return <button type="button" key={key} onClick={()=>setSelected(key)} aria-label={formatDayKey(key)+" "+cellLabel(c)} className={CALENDAR_TILE+" "+cellShade(c)+(compact?" min-h-[72px]":" min-h-[126px]")+(selected===key?" ring-2 ring-brand":"")}>
+            <div className="flex w-full items-center justify-between"><span className={"text-lg font-semibold "+calendarDateStyle(key,today,!!c.holiday||c.weeklyOff)}>{Number(key.slice(8))}</span>{(c.status==="Working"&&!c.connectionInterrupted||c.status==="On break")&&<span className={"h-2 w-2 rounded-full motion-safe:animate-pulse "+(c.status==="Working"?"bg-success":"bg-warning")}/>}</div>
             <span className="text-xs font-semibold break-words">{cellLabel(c)}</span>
             {c.login&&<>{!compact&&<span className="text-[11px] tabular-nums"><span className="block">In {c.login}</span><span className="block">Out {c.logout??"—"}</span><span className="block">Break {formatMinutes(c.breaks)}</span></span>}<span className="mt-auto text-sm font-semibold tabular-nums">{formatMinutes(c.worked)}</span></>}
             {c.halfDay&&<span className="text-[11px]">½ day leave</span>}

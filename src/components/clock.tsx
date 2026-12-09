@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { istClock } from "@/lib/ist-format";
 import { APP_TIME_ZONE } from "@/lib/time";
 
 const dateFormat = new Intl.DateTimeFormat("en-IN", {
@@ -9,12 +10,6 @@ const dateFormat = new Intl.DateTimeFormat("en-IN", {
   day: "numeric",
   month: "short",
   year: "numeric",
-});
-const timeFormat = new Intl.DateTimeFormat("en-IN", {
-  timeZone: APP_TIME_ZONE,
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
 });
 
 function subscribe(onTick: () => void) {
@@ -39,7 +34,7 @@ export function Clock() {
     <div className="leading-tight">
       <div className="text-xs font-medium text-muted">{dateFormat.format(now)}</div>
       <div className="text-lg font-bold tabular-nums">
-        {timeFormat.format(now)} <span className="text-xs font-semibold text-muted">IST</span>
+        {istClock(now,true)} <span className="text-xs font-semibold text-muted">IST</span>
       </div>
     </div>
   );

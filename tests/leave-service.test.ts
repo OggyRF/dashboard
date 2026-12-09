@@ -11,6 +11,7 @@ import {
   listHolidays,
   myLeave,
   pendingLeave,
+  recentDecisions,
   updateHoliday,
 } from "@/services/leave";
 import { asSessionUser, makeUser, resetDatabase } from "./helpers";
@@ -21,7 +22,7 @@ const now = new Date("2026-10-05T06:00:00Z");
 beforeEach(resetDatabase);
 afterAll(() => db.$disconnect());
 
-async function person(role: "OWNER" | "EXECUTION" | "OFFPAGE" = "EXECUTION", name?: string) {
+async function person(role: "OWNER" | "STRATEGY" | "EXECUTION" | "OFFPAGE" = "EXECUTION", name?: string) {
   const { user } = await makeUser({ role, name });
   return asSessionUser(user);
 }
@@ -194,5 +195,37 @@ describe("company holiday ranges",()=>{
     expect((await listHolidays("2027-12-24")).find(h=>h.key==="2027-12-25")?.name).toBe("Christmas");
     expect(Number((await db.leaveRequest.findUniqueOrThrow({where:{id:leave.id}})).days)).toBe(1);
     await expect(addHolidayRange(employee,{from:"2027-12-25",to:"2027-12-27",name:"Break"},null)).rejects.toMatchObject({code:"FORBIDDEN"});
+  });
+});
+
+describe("role-based leave visibility",()=>{
+  it("gives every strategist scheduling visibility but not private reasons or approvals",async()=>{
+    const a=await person("OWNER","Owner A"), b=await person("OWNER","Owner B");
+    const manager=await person("STRATEGY","New manager");
+    const another=await person("STRATEGY","Another manager");
+    const employee=await person("EXECUTION","Staff member");
+    const offpage=await person("OFFPAGE","Offpage member");
+    const r=await applyForLeave(employee,request,null,now);
+    await addHoliday(a,{date:"2026-10-08",name:"Company holiday"},null);
+    for(const strategist of [manager,another]){
+      const calendar=await leaveCalendar(strategist,"2026-10");
+      expect(calendar.entries.map(e=>e.key)).toEqual(["2026-10-07","2026-10-09"]);
+      expect(calendar.entries[0]).toMatchObject({name:"Staff member",status:"PENDING",mine:false});
+      expect(calendar.entries[0]).not.toHaveProperty("reason");
+      expect(calendar.entries[0]).not.toHaveProperty("decisionNote");
+      await expect(pendingLeave(strategist)).rejects.toMatchObject({code:"FORBIDDEN"});
+      await expect(recentDecisions(strategist)).rejects.toMatchObject({code:"FORBIDDEN"});
+      await expect(decideLeave(strategist,r.id,{approve:true},null)).rejects.toMatchObject({code:"FORBIDDEN"});
+      await expect(addHoliday(strategist,{date:"2026-10-10",name:"Extra"},null)).rejects.toMatchObject({code:"FORBIDDEN"});
+    }
+    expect((await leaveCalendar(offpage,"2026-10")).entries).toHaveLength(0);
+    expect((await leaveCalendar(offpage,"2026-10")).holidays).toEqual([{key:"2026-10-08",name:"Company holiday"}]);
+    // Access follows the current role, not a name or an individual grant.
+    expect((await leaveCalendar({...offpage,role:"STRATEGY"},"2026-10")).entries).toHaveLength(2);
+    expect((await leaveCalendar({...manager,role:"EXECUTION"},"2026-10")).entries).toHaveLength(0);
+    await decideLeave(a,r.id,{approve:true},null);
+    expect(await pendingLeave(b)).toHaveLength(0);
+    expect((await recentDecisions(b))[0]).toMatchObject({status:"APPROVED",decidedBy:{name:"Owner A"}});
+    expect((await leaveCalendar(manager,"2026-10")).entries[0].status).toBe("APPROVED");
   });
 });

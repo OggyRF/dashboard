@@ -1,3 +1,5 @@
+import { istClock, to24Hour } from "@/lib/ist-format";
+import { formatDateTime } from "@/lib/time";
 import { describe, expect, it } from "vitest";
 import {
   addDays,
@@ -22,7 +24,22 @@ describe("India-time dates", () => {
 
   it("converts a wall-clock India time to an instant", () => {
     expect(istDateTime("2026-10-05", "09:30").toISOString()).toBe("2026-10-05T04:00:00.000Z");
-    expect(istTimeOfDay(new Date("2026-10-05T04:00:00Z"))).toBe("09:30");
+    expect(istTimeOfDay(new Date("2026-10-05T04:00:00Z"))).toBe("9:30 AM");
+  });
+
+  it("formats IST consistently in 12-hour time including midnight, noon and seconds",()=>{
+    expect(istClock(istDateTime("2026-12-09","00:00"))).toBe("12:00 AM");
+    expect(istClock(istDateTime("2026-12-09","12:00"))).toBe("12:00 PM");
+    expect(istClock(istDateTime("2026-12-09","20:25"),true)).toBe("8:25:00 PM");
+    expect(formatDateTime(istDateTime("2026-12-09","20:25"))).toContain("8:25 PM");
+  });
+
+  it("converts 12-hour correction input without changing stored time contracts",()=>{
+    expect(to24Hour("12","00","AM")).toBe("00:00");
+    expect(to24Hour("12","00","PM")).toBe("12:00");
+    expect(to24Hour("8","25","PM")).toBe("20:25");
+    expect(to24Hour("","00","AM")).toBe("");
+    expect(to24Hour("13","00","AM")).toBe("");
   });
 
   it("walks days and months", () => {

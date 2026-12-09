@@ -6,7 +6,7 @@ import { MonthNav } from "@/components/month-nav";
 import { AttendanceTabs } from "../tabs";
 import { HolidayRow } from "../../settings/holidays/holiday-forms";
 import { CompanyHolidayForm } from "@/components/company-holiday-form";
-import { monthGrid, WEEKDAYS, HOLIDAY_NUMBER, HOLIDAY_SURFACE } from "@/lib/attendance/calendar-style";
+import { monthGrid, WEEKDAYS, HOLIDAY_NUMBER, HOLIDAY_SURFACE, CALENDAR_GRID, calendarDateStyle } from "@/lib/attendance/calendar-style";
 export const metadata: Metadata = {title:"Company Calendar"};
 export default async function CompanyCalendarPage({searchParams}:PageProps<"/attendance/calendar">){
   await requirePermission("settings.manage");
@@ -23,9 +23,9 @@ export default async function CompanyCalendarPage({searchParams}:PageProps<"/att
     <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-xl font-semibold">Company Calendar</h2><p className="text-sm text-muted">Manage the holidays shared by attendance and leave.</p></div><MonthNav month={month}/></div>
     <div className="grid grid-cols-3 gap-3">{[["Calendar days",keys.length],["Working days",keys.length-off],["Sundays / holidays",off]].map(([label,value])=><div key={label} className="card p-3"><div className="text-xs text-muted">{label}</div><div className="text-2xl font-semibold">{value}</div></div>)}</div>
     <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
-      <section className="card overflow-x-auto p-3"><div className="grid min-w-[460px] grid-cols-7 gap-1">
+      <section className="card overflow-x-auto p-3"><div className={CALENDAR_GRID}>
         {WEEKDAYS.map(w=><div key={w} className={"text-center text-xs py-2 "+(w==="Sun"?HOLIDAY_NUMBER:"text-muted")}>{w}</div>)}
-        {monthGrid(month).map((key,i)=>{if(!key)return <div key={"blank"+i} className="min-h-20 rounded bg-background"/>;const holiday=map.get(key);const weekly=WEEKLY_OFF_DAYS.includes(weekday(key));return <div key={key} className={"min-h-20 rounded-lg border border-border/70 p-2 "+(holiday||weekly?HOLIDAY_SURFACE:"bg-surface")}><div className={"text-lg font-semibold "+(holiday||weekly?HOLIDAY_NUMBER:key===today?"text-brand":"")}>{Number(key.slice(8))}</div><div className="text-xs break-words">{holiday?.name??(weekly?"Weekly off":"Working day")}</div></div>;})}
+        {monthGrid(month).map((key,i)=>{if(!key)return <div key={"blank"+i} className="min-h-20 rounded bg-background"/>;const holiday=map.get(key);const weekly=WEEKLY_OFF_DAYS.includes(weekday(key));return <div key={key} className={"min-h-20 rounded-lg border border-border/70 p-2 "+(holiday||weekly?HOLIDAY_SURFACE:"bg-surface")}><div className={"text-lg font-semibold "+calendarDateStyle(key,today,!!holiday||weekly)}>{Number(key.slice(8))}</div><div className="text-xs break-words">{holiday?.name??(weekly?"Weekly off":"Working day")}</div></div>;})}
       </div></section>
       <CompanyHolidayForm key={month} initial={month===today.slice(0,7)?today:month+"-01"}/>
     </div>
