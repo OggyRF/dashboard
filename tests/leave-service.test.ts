@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { dateFromKey } from "@/lib/dates";
 import {
   addHoliday,
+  addHolidayRange,
   applyForLeave,
   cancelLeave,
   decideLeave,
@@ -181,5 +182,17 @@ describe("holidays", () => {
     await expect(updateHoliday(owner, diwali.id, { date: "2026-11-24", name: "Clash" }, null)).rejects.toMatchObject({ code: "CONFLICT" });
     const member = asSessionUser((await makeUser({ role: "EXECUTION" })).user);
     await expect(updateHoliday(member, diwali.id, { date: "2026-11-10", name: "x y" }, null)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+});
+
+describe("company holiday ranges",()=>{
+  it("preserves an existing festival and recalculates future approved leave days",async()=>{
+    const owner=await person("OWNER"),employee=await person();
+    await addHoliday(owner,{date:"2027-12-25",name:"Christmas"},null);
+    const leave=await db.leaveRequest.create({data:{userId:employee.id,fromDate:dateFromKey("2027-12-24"),toDate:dateFromKey("2027-12-27"),days:2,status:"APPROVED",type:"CASUAL",reason:"Trip"}});
+    await addHolidayRange(owner,{from:"2027-12-25",to:"2027-12-27",name:"Christmas break"},null,new Date("2026-12-09T12:00:00Z"));
+    expect((await listHolidays("2027-12-24")).find(h=>h.key==="2027-12-25")?.name).toBe("Christmas");
+    expect(Number((await db.leaveRequest.findUniqueOrThrow({where:{id:leave.id}})).days)).toBe(1);
+    await expect(addHolidayRange(employee,{from:"2027-12-25",to:"2027-12-27",name:"Break"},null)).rejects.toMatchObject({code:"FORBIDDEN"});
   });
 });

@@ -11,7 +11,7 @@ import {
   recordEvent,
   teamToday,
 } from "@/services/attendance";
-import { teamMonthSheet } from "@/services/team-attendance";
+import { personMonthCalendar, teamMonthSheet } from "@/services/team-attendance";
 import { asSessionUser, makeUser, resetDatabase } from "./helpers";
 
 // These tests jump hours between presses without the laptop's check-ins, so
@@ -273,5 +273,23 @@ describe("consolidated monthly sheet", () => {
     expect(ownerSheet.rows.find(r=>r.id===employee.id)?.cells.find(c=>c.key===day)?.hasNote).toBe(true);
     await expect(teamMonthSheet(employee,"2026-10",at("18:00"))).rejects.toMatchObject({code:"FORBIDDEN"});
     await expect(correctDay(manager,cell!.dayId!,{},null,at("18:00"))).rejects.toMatchObject({code:"FORBIDDEN"});
+  });
+});
+
+describe("holiday-aware individual calendar",()=>{
+  it("marks future holidays and Sundays, preserves recorded holiday work, and keeps manager notes private",async()=>{
+    const owner=await person("OWNER"), manager=await person("STRATEGY"), employee=await person("EXECUTION");
+    await db.holiday.create({data:{date:new Date("2026-10-06T00:00:00Z"),name:"Company holiday"}});
+    await db.holiday.create({data:{date:new Date("2026-10-07T00:00:00Z"),name:"Festival"}});
+    await recordEvent(employee,"LOGIN",null,istDateTime("2026-10-06","09:00"));
+    await recordEvent(employee,"LOGOUT",null,istDateTime("2026-10-06","17:00"),undefined,"Finished client work today");
+    const now=istDateTime("2026-10-06","18:00");
+    const sheet=await personMonthCalendar(manager,employee.id,"2026-10",now);
+    expect(sheet.row.cells.find(c=>c.key==="2026-10-06")).toMatchObject({holiday:"Company holiday",worked:480,note:null});
+    expect(sheet.row.cells.find(c=>c.key==="2026-10-07")).toMatchObject({status:"Holiday",holiday:"Festival"});
+    expect(sheet.row.cells.find(c=>c.key==="2026-10-11")?.status).toBe("Week off");
+    expect((await personMonthCalendar(employee,employee.id,"2026-10",now)).row.cells.find(c=>c.key==="2026-10-06")?.note).toBe("Finished client work today");
+    expect((await teamToday(owner,now)).find(m=>m.userId===employee.id)?.holiday).toBe("Company holiday");
+    await expect(personMonthCalendar(employee,manager.id,"2026-10",now)).rejects.toMatchObject({code:"FORBIDDEN"});
   });
 });

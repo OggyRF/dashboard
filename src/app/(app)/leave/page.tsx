@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { MonthNav } from "@/components/month-nav";
 import { requirePermission } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
@@ -40,7 +41,7 @@ export default async function LeavePage({ searchParams }: PageProps<"/leave">) {
     <div className="max-w-5xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="page-title">Leave</h1>
-        <MonthNav month={month} />
+        <div className="flex flex-wrap items-center gap-2">{owner&&<Link href={"/attendance/calendar?month="+month} className="btn-secondary">Company Calendar</Link>}<MonthNav month={month} /></div>
       </div>
 
       {owner && (

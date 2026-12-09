@@ -82,3 +82,14 @@ h1, h2, h3 {
 @utility chip {
   @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold;
 }
+
+@media print {
+  @page { size: A4 landscape; margin: 10mm; }
+  body:has(.attendance-print-root) { background: white; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  body:has(.attendance-print-root) * { visibility: hidden; }
+  body:has(.attendance-print-root) .attendance-print-root, body:has(.attendance-print-root) .attendance-print-root * { visibility: visible; }
+  body:has(.attendance-print-root) .attendance-print-root { position: absolute; left: 0; top: 0; width: 100%; }
+  .attendance-print-root .card { box-shadow: none; }
+  .attendance-calendar-print { overflow: visible !important; break-inside: avoid; }
+  .attendance-calendar-print button { min-height: 0 !important; padding: 5px !important; font-size: 10px !important; break-inside: avoid; }
+}
