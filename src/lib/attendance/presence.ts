@@ -11,6 +11,7 @@ export const HEARTBEAT_SECONDS = 60;
 // while they worked in other tabs (Aarif, 4 Nov 2026). The stop is recorded
 // at the last signal, so the slack is never counted as work.
 export const IDLE_STOP_MINUTES = 10;
+export const CONNECTION_WARNING_MINUTES = 3;
 
 export const IDLE_STOP_NOTE = "Stopped automatically: no signal from the laptop (lid closed, asleep, switched off or dashboard closed).";
 

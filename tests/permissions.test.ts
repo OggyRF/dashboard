@@ -10,6 +10,7 @@ const EXPECTED: Record<Permission, Role[]> = {
   "dashboard.view": ["OWNER", "STRATEGY", "EXECUTION", "OFFPAGE"],
   "attendance.own": ["STRATEGY", "EXECUTION", "OFFPAGE"],
   "attendance.viewAll": ["OWNER"],
+  "attendance.teamRead": ["OWNER", "STRATEGY"],
   "attendance.correct": ["OWNER"],
   "leave.apply": ["OWNER", "STRATEGY", "EXECUTION", "OFFPAGE"],
   "leave.approve": ["OWNER"],

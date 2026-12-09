@@ -72,10 +72,12 @@ export function PresenceHeartbeat({ state }: { state: string }) {
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("online", onVisible);
     window.addEventListener("focus", onVisible);
+    window.addEventListener("pageshow", onVisible);
     return () => {
       worker?.terminate();
       if (timer) clearInterval(timer);
       window.removeEventListener("focus", onVisible);
+      window.removeEventListener("pageshow", onVisible);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("online", onVisible);
     };

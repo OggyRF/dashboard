@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { istDateTime } from "@/lib/dates";
 import { isMobileUserAgent } from "@/lib/attendance/presence";
-import { closeOpenDays, getToday, heartbeat, recordEvent, teamToday } from "@/services/attendance";
+import { closeOpenDays, getToday, heartbeat, recordEvent, teamToday, saveWorkNote, saveReportDraft, waiveWorkReport } from "@/services/attendance";
 import { asSessionUser, makeUser, resetDatabase } from "./helpers";
 
 const day = "2026-10-06";
@@ -85,6 +85,8 @@ describe("laptop closed, asleep or off", () => {
     await recordEvent(u, "LOGIN", null, at("09:00"));
     const today = await getToday(u, new Date(at("09:00").getTime() + 3 * 60_000));
     expect(today.summary.state).toBe("WORKING");
+    const owner = await person("OWNER");
+    expect((await teamToday(owner,at("09:04"))).find(m=>m.userId===u.id)?.connectionInterrupted).toBe(true);
     expect((await getToday(u, at("09:11"))).summary.state).toBe("LOGGED_OUT");
   });
 
@@ -115,5 +117,35 @@ describe("laptop closed, asleep or off", () => {
     await closeOpenDays(at("23:59"));
     const logout = await db.attendanceEvent.findFirstOrThrow({ where: { type: "LOGOUT" } });
     expect(logout.at).toEqual(at("18:10"));
+  });
+});
+
+describe("mandatory work reports", () => {
+  const first = "2026-12-09";
+  const next = "2026-12-10";
+  const time = (d: string, t: string) => istDateTime(d,t);
+  it("saves drafts, permits same-day resumption, and gates next-day login until submission", async () => {
+    const u = await person();
+    await recordEvent(u,"LOGIN",null,time(first,"09:00"));
+    await saveReportDraft(u,first,"Completed draft work",time(first,"09:01"));
+    await getToday(u,time(first,"09:12"));
+    await recordEvent(u,"LOGIN",null,time(first,"09:13"));
+    await getToday(u,time(first,"09:25"));
+    const view = await getToday(u,time(next,"09:00"));
+    expect(view.pendingReports).toMatchObject([{key:first,draft:"Completed draft work"}]);
+    await expect(recordEvent(u,"LOGIN",null,time(next,"09:00"))).rejects.toThrow(/pending work reports/i);
+    await saveWorkNote(u,first,"Finished client work today",null,time(next,"09:01"));
+    expect((await recordEvent(u,"LOGIN",null,time(next,"09:02"))).summary.state).toBe("WORKING");
+  });
+  it("allows an audited owner waiver but not a staff waiver", async () => {
+    const u=await person();
+    const owner=await person("OWNER");
+    await recordEvent(u,"LOGIN",null,time(first,"09:00"));
+    await getToday(u,time(first,"09:15"));
+    const d=await db.attendanceDay.findFirstOrThrow({where:{userId:u.id}});
+    await expect(waiveWorkReport(u,d.id,"Genuine exception",null,time(next,"09:00"))).rejects.toMatchObject({code:"FORBIDDEN"});
+    await waiveWorkReport(owner,d.id,"Genuine exception",null,time(next,"09:00"));
+    expect((await getToday(u,time(next,"09:01"))).pendingReports).toHaveLength(0);
+    expect(await db.auditLog.count({where:{action:"attendance.report_waived"}})).toBe(1);
   });
 });

@@ -58,7 +58,7 @@ export function HolidayRow({ holiday }: { holiday: { id: string; key: string; na
       </span>
       <span className="flex items-center gap-3">
         <button type="button" onClick={() => setEditing(true)} className="cursor-pointer text-sm font-medium text-brand hover:underline">Edit</button>
-        <form action={removeHolidayAction}>
+        <form action={removeHolidayAction} onSubmit={e=>{if(!window.confirm("Remove this company holiday? Attendance and working-day totals will be recalculated."))e.preventDefault();}}>
           <input type="hidden" name="id" value={holiday.id} />
           <button type="submit" className="cursor-pointer text-sm text-danger hover:underline">Remove</button>
         </form>

@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { requestMeta, requirePermission, requireUser } from "@/lib/auth/current-user";
 import type { EventType } from "@/lib/attendance/compute";
 import { isMobileUserAgent } from "@/lib/attendance/presence";
-import { correctDay, ensureDay, heartbeat, recordEvent, saveWorkNote, type Device, type TodayView } from "@/services/attendance";
+import { correctDay, ensureDay, getToday, heartbeat, recordEvent, saveWorkNote, saveReportDraft, suggestedWorkReport, waiveWorkReport, type Device, type TodayView } from "@/services/attendance";
 import { backgroundGscSync } from "@/services/gsc-sync";
 import { errorMessage, type ActionResult } from "./helpers";
 
@@ -78,4 +78,29 @@ export async function openDayAction(formData: FormData) {
   const actor = await requirePermission("attendance.correct");
   const dayId = await ensureDay(actor, String(formData.get("userId")), String(formData.get("key")));
   redirect(`/attendance/days/${dayId}`);
+}
+
+export async function saveReportDraftAction(key: string, draft: string): Promise<{ error?: string }> {
+  const user = await requireUser();
+  try { await saveReportDraft(user,key,draft); return {}; } catch(e) { return { error: errorMessage(e) }; }
+}
+
+export async function suggestedReportAction(key: string): Promise<{ text?: string; error?: string }> {
+  const user = await requireUser();
+  try { return { text: await suggestedWorkReport(user,key) }; } catch(e) { return { error: errorMessage(e) }; }
+}
+
+export async function waiveReportAction(dayId: string, reason: string): Promise<{ error?: string }> {
+  const actor = await requirePermission("attendance.correct");
+  try {
+    await waiveWorkReport(actor,dayId,reason,(await requestMeta()).ip);
+    revalidatePath("/attendance/notes");
+    return {};
+  } catch(e) { return { error: errorMessage(e) }; }
+}
+
+export async function loadTodayReportAction(): Promise<{ today?: TodayView; error?: string }> {
+  const user = await requireUser();
+  if (!user) return { error: "Sign in again." };
+  try { return { today: await getToday(user) }; } catch(e) { return { error: errorMessage(e) }; }
 }

@@ -183,6 +183,9 @@ model AttendanceDay {
   // What the person worked on, written when they log out for the day.
   workNote      String?   @map("work_note")
   workNoteAt    DateTime? @map("work_note_at")
+  workNoteDraft String? @map("work_note_draft")
+  workNoteWaivedAt DateTime? @map("work_note_waived_at")
+  workNoteWaiverReason String? @map("work_note_waiver_reason")
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
 

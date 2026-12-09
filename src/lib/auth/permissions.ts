@@ -7,6 +7,7 @@ export const PERMISSIONS = {
   // Owners do not track their own attendance (Aarif, 5 Oct 2026); they see the team's.
   "attendance.own": ["STRATEGY", "EXECUTION", "OFFPAGE"],
   "attendance.viewAll": ["OWNER"],
+  "attendance.teamRead": ["OWNER", "STRATEGY"],
   "attendance.correct": ["OWNER"],
   "leave.apply": ["OWNER", "STRATEGY", "EXECUTION", "OFFPAGE"],
   "leave.approve": ["OWNER"],

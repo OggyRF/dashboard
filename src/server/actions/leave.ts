@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requestMeta, requireUser } from "@/lib/auth/current-user";
-import { addHoliday, applyForLeave, cancelLeave, decideLeave, removeHoliday, updateHoliday } from "@/services/leave";
+import { addHoliday, addHolidayRange, applyForLeave, cancelLeave, decideLeave, removeHoliday, updateHoliday } from "@/services/leave";
 import { errorMessage, type ActionResult } from "./helpers";
 
 export async function applyForLeaveAction(_s: ActionResult, formData: FormData): Promise<ActionResult> {
@@ -58,6 +58,8 @@ export async function addHolidayAction(_s: ActionResult, formData: FormData): Pr
     return { error: errorMessage(e) };
   }
   revalidatePath("/settings/holidays");
+  revalidatePath("/attendance","layout");
+  revalidatePath("/leave");
   return { ok: "Holiday added." };
 }
 
@@ -65,6 +67,8 @@ export async function removeHolidayAction(formData: FormData) {
   const user = await requireUser();
   await removeHoliday(user, String(formData.get("id")), (await requestMeta()).ip);
   revalidatePath("/settings/holidays");
+  revalidatePath("/attendance","layout");
+  revalidatePath("/leave");
 }
 
 export async function updateHolidayAction(_s: ActionResult, formData: FormData): Promise<ActionResult> {
@@ -75,5 +79,17 @@ export async function updateHolidayAction(_s: ActionResult, formData: FormData):
     return { error: errorMessage(e) };
   }
   revalidatePath("/settings/holidays");
+  revalidatePath("/attendance","layout");
+  revalidatePath("/leave");
   return { ok: "Saved." };
+}
+
+export async function addHolidayRangeAction(_s: ActionResult, formData: FormData): Promise<ActionResult> {
+  const user=await requireUser();
+  try {await addHolidayRange(user,{from:formData.get("from"),to:formData.get("to")||formData.get("from"),name:formData.get("name")},(await requestMeta()).ip);}
+  catch(e){return {error:errorMessage(e)};}
+  revalidatePath("/settings/holidays");
+  revalidatePath("/attendance","layout");
+  revalidatePath("/leave");
+  return {ok:"Holidays saved. Existing named holidays were preserved."};
 }

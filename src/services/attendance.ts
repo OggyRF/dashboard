@@ -12,8 +12,9 @@ import {
   type DaySummary,
   type EventType,
 } from "@/lib/attendance/compute";
-import { DESKTOP_ONLY_MESSAGE, IDLE_STOP_MINUTES, IDLE_STOP_NOTE } from "@/lib/attendance/presence";
-import { addDays, dateFromKey, istDateKey, istDateTime, isValidKey, isValidMonth, keyFromDbDate, monthKeys } from "@/lib/dates";
+import { CONNECTION_WARNING_MINUTES, DESKTOP_ONLY_MESSAGE, IDLE_STOP_MINUTES, IDLE_STOP_NOTE } from "@/lib/attendance/presence";
+import { addDays, WEEKLY_OFF_DAYS, weekday, dateFromKey, istDateKey, istDateTime, isValidKey, isValidMonth, keyFromDbDate, monthKeys } from "@/lib/dates";
+import { lineTitle } from "@/lib/daily-labels";
 import { forbidden, invalid, notFound } from "@/lib/errors";
 import type { SessionUser } from "@/services/auth";
 import { z } from "zod";
@@ -55,6 +56,24 @@ async function lockDay(tx: Tx, userId: string, key: string) {
   return day;
 }
 
+// Prospective rule: do not lock staff out for older historical records.
+export const REPORT_REQUIRED_FROM = "2026-12-09";
+export type PendingReport = { key: string; workedMinutes: number; draft: string | null };
+type ReportFields = { workNote: string | null; workNoteAt: Date | null; lastLogoutAt: Date | null; workNoteWaivedAt: Date | null };
+export function reportComplete(day: ReportFields): boolean {
+  return !!day.workNote && !!day.workNoteAt;
+}
+export function reportWaived(day: ReportFields): boolean {
+  return !!day.workNoteWaivedAt && (!day.lastLogoutAt || day.workNoteWaivedAt >= day.lastLogoutAt);
+}
+async function pendingReports(tx: Tx, userId: string, today: string): Promise<PendingReport[]> {
+  const days = await tx.attendanceDay.findMany({
+    where: { userId, date: { gte: dateFromKey(REPORT_REQUIRED_FROM), lt: dateFromKey(today) }, firstLoginAt: { not: null } },
+    orderBy: { date: "asc" },
+    select: { date: true, workedMinutes: true, workNote: true, workNoteAt: true, lastLogoutAt: true, workNoteDraft: true, workNoteWaivedAt: true },
+  });
+  return days.filter(d => !reportComplete(d) && !reportWaived(d)).map(d => ({ key: keyFromDbDate(d.date), workedMinutes: d.workedMinutes, draft: d.workNoteDraft ?? d.workNote }));
+}
 export type TodayView = {
   dayKey: string;
   summary: DaySummary;
@@ -66,6 +85,8 @@ export type TodayView = {
   stoppedAt: Date | null;
   // What they wrote about today's work when logging out.
   workNote: string | null;
+  workNoteDraft: string | null;
+  pendingReports: PendingReport[];
 };
 
 export async function getToday(user: SessionUser, now = new Date()): Promise<TodayView> {
@@ -77,7 +98,8 @@ export async function getToday(user: SessionUser, now = new Date()): Promise<Tod
   const last = loaded?.effective.at(-1);
   const lastRow = last && loaded?.events.find((e) => e.id === last.id);
   const stoppedAt = summary.state === "LOGGED_OUT" && lastRow?.note === IDLE_STOP_NOTE ? last!.at : null;
-  return { dayKey: key, summary, allowed: allowedActions(summary), asOf: now.toISOString(), stoppedAt, workNote: day?.workNote ?? null };
+  const pending = !summary.firstLoginAt ? await pendingReports(db, user.id, key) : [];
+  return { dayKey: key, summary, allowed: allowedActions(summary), asOf: now.toISOString(), stoppedAt, workNote: day?.workNote ?? null, workNoteDraft: day?.workNoteDraft ?? null, pendingReports: pending };
 }
 
 // Where a button press or heartbeat came from. Phones may look but not clock in.
@@ -162,6 +184,9 @@ export async function recordEvent(user: SessionUser, type: EventType, ip: string
     const day = await lockDay(tx, user.id, key);
     await stopIfIdle(tx, await tx.attendanceDay.findUniqueOrThrow({ where: { id: day.id } }), now);
     const { summary } = await loadSummary(tx, day.id, now);
+    if (type === "LOGIN" && !summary.firstLoginAt && (await pendingReports(tx, user.id, key)).length) {
+      throw invalid("Submit your pending work reports before starting today's attendance.");
+    }
     if (!ALLOWED[summary.state].includes(type)) {
       throw invalid(`You cannot do "${EVENT_LABELS[type]}" now. Refresh the page to see your current status.`);
     }
@@ -174,7 +199,7 @@ export async function recordEvent(user: SessionUser, type: EventType, ip: string
     }
     await tx.attendanceEvent.create({ data: { dayId: day.id, userId: user.id, type, at: now, ip } });
     const after = await loadSummary(tx, day.id, now);
-    await saveTotals(tx, day.id, after.summary, { lastSeenAt: type === "LOGOUT" ? null : now, ...(note ? { workNote: note, workNoteAt: now } : {}) });
+    await saveTotals(tx, day.id, after.summary, { lastSeenAt: type === "LOGOUT" ? null : now, ...(note ? { workNote: note, workNoteAt: now, workNoteDraft: null } : {}) });
   });
 
   return getToday(user, now);
@@ -192,15 +217,56 @@ export const WORK_NOTE_EDIT_DAYS = 7;
 export async function saveWorkNote(user: SessionUser, key: string, input: unknown, ip: string | null, now = new Date()) {
   if (!can(user.role, "attendance.own")) throw forbidden();
   const today = istDateKey(now);
-  if (!isValidKey(key) || key > today || key < addDays(today, -WORK_NOTE_EDIT_DAYS)) throw invalid(`Notes can be added for the last ${WORK_NOTE_EDIT_DAYS} days only.`);
+  if (!isValidKey(key) || key > today) throw invalid("Pick a valid report date.");
+  if (key < REPORT_REQUIRED_FROM && key < addDays(today, -WORK_NOTE_EDIT_DAYS)) throw invalid("Notes can be added for the last 7 days only, except outstanding reports under the new policy.");
   const note = parseNote(input);
   const day = await db.attendanceDay.findUnique({ where: { userId_date: { userId: user.id, date: dateFromKey(key) } } });
   if (!day?.firstLoginAt) throw invalid("There is no work recorded on that day.");
+  if (key < addDays(today, -WORK_NOTE_EDIT_DAYS) && (key < REPORT_REQUIRED_FROM || reportComplete(day) || reportWaived(day))) throw invalid("Only outstanding reports can be submitted after seven days.");
   await db.$transaction(async (tx) => {
-    await tx.attendanceDay.update({ where: { id: day.id }, data: { workNote: note, workNoteAt: now } });
+    await tx.attendanceDay.update({ where: { id: day.id }, data: { workNote: note, workNoteAt: now, workNoteDraft: null } });
     await writeAudit(tx, { actorId: user.id, action: "attendance.work_note", entityType: "AttendanceDay", entityId: day.id, before: { workNote: day.workNote }, after: { workNote: note }, ip });
   });
   return getToday(user, now);
+}
+
+// Drafts do not count as submitted reports.
+export async function saveReportDraft(user: SessionUser, key: string, input: unknown, now = new Date()) {
+  if (!can(user.role, "attendance.own")) throw forbidden();
+  if (!isValidKey(key) || key > istDateKey(now)) throw invalid("Pick a valid report date.");
+  const draft = z.string().max(3000).parse(input);
+  const day = await db.attendanceDay.findUnique({ where: { userId_date: { userId: user.id, date: dateFromKey(key) } } });
+  if (!day?.firstLoginAt) throw invalid("There is no work recorded on that day.");
+  if (key < addDays(istDateKey(now), -WORK_NOTE_EDIT_DAYS) && (key < REPORT_REQUIRED_FROM || reportComplete(day) || reportWaived(day))) throw invalid("This report is closed.");
+  if ((day.workNoteDraft ?? "") === draft) return;
+  await db.$transaction(async tx => {
+    await tx.attendanceDay.update({ where: { id: day.id }, data: { workNoteDraft: draft || null } });
+    await writeAudit(tx, { actorId: user.id, action: "attendance.report_draft", entityType: "AttendanceDay", entityId: day.id, after: { length: draft.length }, ip: null });
+  });
+}
+
+export async function suggestedWorkReport(user: SessionUser, key: string, now = new Date()) {
+  if (!can(user.role, "attendance.own")) throw forbidden();
+  if (!isValidKey(key) || key > istDateKey(now)) throw invalid("Pick a valid report date.");
+  const start = istDateTime(key, "00:00");
+  const end = istDateTime(addDays(key, 1), "00:00");
+  const tasks = await db.dailyTask.findMany({
+    where: { assigneeId: user.id, ticks: { some: { doneAt: { gte: start, lt: end }, doneById: user.id } } },
+    select: { client: { select: { name: true } }, work: true, details: true, activity: { select: { name: true } }, ticks: { where: { doneAt: { gte: start, lt: end }, doneById: user.id }, select: { id: true } } },
+  });
+  return tasks.map(t => "- " + t.client.name + ": " + lineTitle(t) + " (" + t.ticks.length + " completed)").join("\n").slice(0, 3000);
+}
+
+export async function waiveWorkReport(actor: SessionUser, dayId: string, reasonInput: unknown, ip: string | null, now = new Date()) {
+  if (!can(actor.role, "attendance.correct")) throw forbidden();
+  const reason = z.string().trim().min(5).max(300).parse(reasonInput);
+  await db.$transaction(async tx => {
+    const day = await tx.attendanceDay.findUnique({ where: { id: dayId } });
+    if (!day?.firstLoginAt || keyFromDbDate(day.date) >= istDateKey(now)) throw invalid("Only past attendance reports may be waived.");
+    if (reportComplete(day)) throw invalid("This report has already been submitted.");
+    await tx.attendanceDay.update({ where: { id: dayId }, data: { workNoteWaivedAt: now, workNoteWaiverReason: reason } });
+    await writeAudit(tx, { actorId: actor.id, action: "attendance.report_waived", entityType: "AttendanceDay", entityId: dayId, before: { waivedAt: day.workNoteWaivedAt?.toISOString() ?? null }, after: { reason }, ip });
+  });
 }
 
 // Everyone's work notes for one day, for owners.
@@ -210,12 +276,12 @@ export async function workNotes(actor: SessionUser, key: string) {
   const date = dateFromKey(key);
   const [users, days] = await Promise.all([
     db.user.findMany({ where: { role: { not: "OWNER" }, OR: [{ status: "ACTIVE" }, { attendanceDays: { some: { date } } }] }, orderBy: { name: "asc" }, select: { id: true, name: true, role: true, avatarUpdatedAt: true } }),
-    db.attendanceDay.findMany({ where: { date }, select: { id: true, userId: true, firstLoginAt: true, workedMinutes: true, workNote: true, workNoteAt: true } }),
+    db.attendanceDay.findMany({ where: { date }, select: { id: true, userId: true, firstLoginAt: true, lastLogoutAt: true, workedMinutes: true, workNote: true, workNoteAt: true, workNoteWaivedAt: true, workNoteWaiverReason: true, events: { where: { type: "LOGOUT" }, orderBy: { at: "desc" }, take: 1, select: { source: true } } } }),
   ]);
   const byUser = new Map(days.map((d) => [d.userId, d]));
   return users.map((u) => {
     const d = byUser.get(u.id);
-    return { person: u, dayId: d?.id ?? null, present: !!d?.firstLoginAt, workedMinutes: d?.workedMinutes ?? 0, note: d?.workNote ?? null, noteAt: d?.workNoteAt ?? null };
+    return { person: u, dayId: d?.id ?? null, present: !!d?.firstLoginAt, workedMinutes: d?.workedMinutes ?? 0, note: d?.workNote ?? null, noteAt: d?.workNoteAt ?? null, complete: !!d && reportComplete(d), waived: !!d && reportWaived(d), waiverReason: d?.workNoteWaiverReason ?? null, logoutType: d?.lastLogoutAt ? (d.events[0]?.source === "SYSTEM" ? "Automatic" : d.events[0]?.source === "OWNER" ? "Owner correction" : "Manual") : "Open" };
   });
 }
 
@@ -254,6 +320,10 @@ export type TeamMemberToday = {
   summary: DaySummary;
   autoClosed: boolean;
   onLeave: boolean;
+  holiday: string | null;
+  weeklyOff: boolean;
+  connectionInterrupted: boolean;
+  autoStopped: boolean;
 };
 
 export async function teamToday(actor: SessionUser, now = new Date()): Promise<TeamMemberToday[]> {
@@ -261,7 +331,7 @@ export async function teamToday(actor: SessionUser, now = new Date()): Promise<T
   await sweepIdle(now);
   const key = istDateKey(now);
   const date = dateFromKey(key);
-  const [users, days, leaves] = await Promise.all([
+  const [users, days, leaves, holiday] = await Promise.all([
     db.user.findMany({ where: { status: "ACTIVE", role: { not: "OWNER" } }, orderBy: { name: "asc" }, select: { id: true, name: true, role: true } }),
     db.attendanceDay.findMany({
       where: { date },
@@ -269,15 +339,20 @@ export async function teamToday(actor: SessionUser, now = new Date()): Promise<T
     }),
     db.leaveRequest.findMany({
       where: { status: "APPROVED", fromDate: { lte: date }, toDate: { gte: date } },
-      select: { userId: true },
+      select: { userId: true, halfDay: true },
     }),
+    db.holiday.findUnique({where:{date},select:{name:true}}),
   ]);
   const byUser = new Map(days.map((d) => [d.userId, d]));
-  const onLeave = new Set(leaves.map((l) => l.userId));
+  const weeklyOff = WEEKLY_OFF_DAYS.includes(weekday(key));
+  const onLeave = new Set(leaves.filter(l=>!l.halfDay).map((l) => l.userId));
   return users.map((u) => {
     const day = byUser.get(u.id);
     const summary = summarizeDay(day ? effectiveEvents(day.events, day.corrections) : [], now);
-    return { userId: u.id, name: u.name, role: u.role, summary, autoClosed: day?.autoClosed ?? false, onLeave: onLeave.has(u.id) };
+    const connectionInterrupted = summary.state === "WORKING" && (!day?.lastSeenAt || now.getTime() - day.lastSeenAt.getTime() > CONNECTION_WARNING_MINUTES * 60_000);
+    const last = day ? effectiveEvents(day.events, day.corrections).at(-1) : null;
+    const autoStopped = summary.state === "LOGGED_OUT" && !!day && (day.autoClosed || day.events.some(e => e.id === last?.id && e.note === IDLE_STOP_NOTE));
+    return { userId: u.id, name: u.name, role: u.role, summary, autoClosed: day?.autoClosed ?? false, onLeave: !holiday && !weeklyOff && onLeave.has(u.id), holiday: holiday?.name ?? null, weeklyOff, connectionInterrupted, autoStopped };
   });
 }
 
