@@ -12,7 +12,7 @@ const shades: Record<TeamCell["status"],string> = {
 };
 
 function issue(c: TeamCell, today: string) {
-  return c.status === "Absent" || c.autoStopped || (c.hasNote === false && (c.key < today || c.status === "Present"));
+  return c.status === "Absent" || c.autoStopped || (c.hasNote === false && !c.noteWaived && (c.key < today || c.status === "Present"));
 }
 const summaryHead = ["WD","Leave","Half days","Off","Holiday","Breaks","Auto-stop"];
 
@@ -34,7 +34,7 @@ export function TeamAttendanceSheet({ rows, calendar, today, month, owner }: {
   },[selected]);
   function download() {
     const quote = (v: unknown) => { const s=String(v??""); return '"'+(/^[=+@-]/.test(s) ? "'"+s : s).replaceAll('"','""')+'"'; };
-    const lines = [["Employee","Role","Date","Status","Login IST","Logout IST","Break minutes","Worked minutes","Approved leave","Half day","Auto-stop","Note status"], ...visible.flatMap(r=>r.cells.map(c=>[r.name,ROLE_LABELS[r.role],c.key,c.status,c.login,c.logout,c.breaks,c.worked,c.approvedLeave,c.halfDay,c.autoStopped,c.hasNote===null?"":c.hasNote?"Submitted":"Missing"]))];
+    const lines = [["Employee","Role","Date","Status","Login IST","Logout IST","Break minutes","Worked minutes","Approved leave","Half day","Auto-stop","Note status"], ...visible.flatMap(r=>r.cells.map(c=>[r.name,ROLE_LABELS[r.role],c.key,c.status,c.login,c.logout,c.breaks,c.worked,c.approvedLeave,c.halfDay,c.autoStopped,c.hasNote===null?"":c.hasNote?"Submitted":c.noteWaived?"Waived":"Missing"]))];
     const url=URL.createObjectURL(new Blob([lines.map(l=>l.map(quote).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}));
     const a=document.createElement("a"); a.href=url; a.download="team-attendance-"+month+".csv"; a.click(); window.setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
@@ -70,7 +70,7 @@ export function TeamAttendanceSheet({ rows, calendar, today, month, owner }: {
                 {c.login && <>{!compact && <div className="mt-1 space-y-0.5 tabular-nums"><div>In {c.login}</div><div>Out {c.logout??"—"}</div><div>Break {formatMinutes(c.breaks)}</div></div>}<div className="mt-1 font-semibold tabular-nums">{formatMinutes(c.worked)}</div></>}
                 {c.halfDay && <div className="mt-1">½ day leave</div>}
                 {c.autoStopped && <div className="mt-1 text-amber-800">Auto-stop</div>}
-                {c.hasNote===false && (c.key<today||c.status==="Present") && <div className="mt-1 text-amber-800">Note pending</div>}
+                {c.hasNote===false && !c.noteWaived && (c.key<today||c.status==="Present") && <div className="mt-1 text-amber-800">Note pending</div>}
               </button>}
             </td>)}
             {[r.totals.scheduled,r.totals.leave,r.totals.halfDays,r.totals.off,r.totals.holiday,formatMinutes(r.totals.breaks),r.totals.autoStopped,...(owner?[r.totals.missingNotes]:[])].map((v,i)=><td key={i} className="whitespace-nowrap border-b border-l border-border px-3 py-2 text-center tabular-nums">{v}</td>)}

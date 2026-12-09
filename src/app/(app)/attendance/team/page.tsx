@@ -23,7 +23,8 @@ export default async function TeamAttendancePage() {
   const owner = can(actor.role, "attendance.viewAll");
   const month = istDateKey(new Date()).slice(0, 7);
   const counts = {
-    working: team.filter((m) => m.summary.state === "WORKING").length,
+    interrupted: team.filter(m=>m.connectionInterrupted).length,
+    working: team.filter((m) => m.summary.state === "WORKING" && !m.connectionInterrupted).length,
     onBreak: team.filter((m) => m.summary.state === "ON_BREAK").length,
     notIn: team.filter((m) => m.summary.state === "NOT_STARTED" && !m.onLeave).length,
     onLeave: team.filter((m) => m.onLeave).length,
@@ -47,7 +48,7 @@ export default async function TeamAttendancePage() {
           <span className="bg-success" style={{width: (team.length ? counts.working/team.length*100 : 0)+"%"}} />
           <span className="bg-warning" style={{width: (team.length ? counts.onBreak/team.length*100 : 0)+"%"}} />
         </div>
-        <div className="mt-2 text-xs text-muted">{counts.working} working · {counts.onBreak} on break · {counts.notIn} not logged in · {counts.onLeave} on leave · {team.length} employees</div>
+        <div className="mt-2 text-xs text-muted">{counts.working} working · {counts.interrupted} connection interrupted · {counts.onBreak} on break · {counts.notIn} not logged in · {counts.onLeave} on leave · {team.length} employees</div>
       </div>
       <div className="card overflow-x-auto p-0">
         <table className="w-full text-sm">
@@ -69,10 +70,10 @@ export default async function TeamAttendancePage() {
                   <div className="flex items-center gap-3"><span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand/10 text-xs font-semibold text-brand">{m.name.split(/\s+/).slice(0,2).map(s=>s[0]).join("").toUpperCase()}</span><div><div className="font-medium">{m.name}</div><div className="text-xs text-muted">{ROLE_LABELS[m.role as keyof typeof ROLE_LABELS]}</div></div></div>
                 </td>
                 <td className="px-4 py-2">
-                  <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ${BADGE[m.summary.state]}`}>
-                    {m.summary.state === "WORKING" && <span className="h-2 w-2 rounded-full bg-success motion-safe:animate-pulse" />}
+                  <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ${m.connectionInterrupted ? "bg-warning/10 text-warning" : BADGE[m.summary.state]}`}>
+                    {m.summary.state === "WORKING" && !m.connectionInterrupted && <span className="h-2 w-2 rounded-full bg-success motion-safe:animate-pulse" />}
                     {m.summary.state === "ON_BREAK" && <span className="h-2 w-2 rounded-full bg-warning motion-safe:animate-pulse" />}
-                    {m.onLeave && m.summary.state === "NOT_STARTED" ? "On leave" : STATE_LABELS[m.summary.state]}
+                    {m.connectionInterrupted ? "Connection interrupted" : m.autoStopped ? "Automatically stopped" : m.onLeave && m.summary.state === "NOT_STARTED" ? "On leave" : STATE_LABELS[m.summary.state]}
                   </span>
                 </td>
                 <td className="px-4 py-2 tabular-nums">{m.summary.firstLoginAt ? istTimeOfDay(m.summary.firstLoginAt) : "–"}</td>

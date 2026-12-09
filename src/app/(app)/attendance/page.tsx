@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AttendanceControl } from "@/components/attendance-control";
+import { WorkReportEditor } from "@/components/work-report-editor";
 import { AttendanceSheet } from "@/components/attendance-sheet";
 import { MonthNav } from "@/components/month-nav";
 import { requirePermission, requireUser } from "@/lib/auth/current-user";
@@ -27,6 +28,7 @@ export default async function AttendancePage({ searchParams }: PageProps<"/atten
         <h2 className="mb-4 font-semibold">Today</h2>
         <AttendanceControl key={today.asOf} initial={today} size="large" />
       </section>
+      <WorkReportEditor today={today} />
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-bold">My record</h2>

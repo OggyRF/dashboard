@@ -61,7 +61,7 @@ export const REPORT_REQUIRED_FROM = "2026-12-09";
 export type PendingReport = { key: string; workedMinutes: number; draft: string | null };
 type ReportFields = { workNote: string | null; workNoteAt: Date | null; lastLogoutAt: Date | null; workNoteWaivedAt: Date | null };
 export function reportComplete(day: ReportFields): boolean {
-  return !!day.workNote && !!day.workNoteAt && (!day.lastLogoutAt || day.workNoteAt >= day.lastLogoutAt);
+  return !!day.workNote && !!day.workNoteAt;
 }
 export function reportWaived(day: ReportFields): boolean {
   return !!day.workNoteWaivedAt && (!day.lastLogoutAt || day.workNoteWaivedAt >= day.lastLogoutAt);
