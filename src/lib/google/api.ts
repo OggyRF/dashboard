@@ -115,21 +115,24 @@ export async function listSites(token: string): Promise<GscSite[]> {
 
 export type GscApiRow = { keys?: string[]; clicks: number; impressions: number; ctr: number; position: number };
 
+export type GscFilter = { dimension: "query" | "page" | "country" | "device"; operator: "contains" | "notContains" | "equals" | "notEquals" | "includingRegex" | "excludingRegex"; expression: string };
+
 export type GscQuery = {
   startDate: string;
   endDate: string;
   dimensions: ("date" | "query" | "page" | "device" | "country")[];
   rowLimit?: number;
   startRow?: number;
+  dimensionFilterGroups?: { groupType: "and"; filters: GscFilter[] }[];
 };
 
 // One Search Analytics request (web search). Up to 25,000 rows per page.
-export async function searchAnalytics(token: string, siteUrl: string, query: GscQuery): Promise<GscApiRow[]> {
+export async function searchAnalytics(token: string, siteUrl: string, query: GscQuery, retries = 3): Promise<GscApiRow[]> {
   const body = (await call(`${GSC_BASE}/sites/${encodeURIComponent(siteUrl)}/searchAnalytics/query`, {
     method: "POST",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
     body: JSON.stringify({ type: "web", dataState: "final", ...query }),
-  })) as { rows?: GscApiRow[] };
+  }, retries)) as { rows?: GscApiRow[] };
   return body.rows ?? [];
 }
 
