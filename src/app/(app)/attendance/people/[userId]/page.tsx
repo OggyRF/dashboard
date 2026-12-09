@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/feedback-link";
 import { IndividualAttendanceCalendar } from "@/components/individual-attendance-calendar";
 import { MonthNav } from "@/components/month-nav";
 import { requirePermission } from "@/lib/auth/current-user";

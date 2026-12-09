@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useFeedbackActionState, FeedbackButton } from "@/components/feedback";
 import { createTaskAction, updateTaskAction } from "@/server/actions/tasks";
 import { TASK_CATEGORY_LABELS, TASK_PRIORITY_LABELS } from "@/lib/task-labels";
 
@@ -20,7 +20,7 @@ export type TaskValues = {
 
 export function TaskForm({ values, people, clients }: { values: TaskValues; people: Person[]; clients?: { id: string; name: string }[] }) {
   const editing = values.number !== undefined;
-  const [state, action, pending] = useActionState(editing ? updateTaskAction : createTaskAction, undefined);
+  const [state, action, pending] = useFeedbackActionState(editing ? updateTaskAction : createTaskAction, undefined);
   const workers = people.filter((p) => p.role !== "OFFPAGE");
   return (
     <form action={action} className="space-y-4">
@@ -79,7 +79,7 @@ export function TaskForm({ values, people, clients }: { values: TaskValues; peop
       </div>
       {state?.error && <p role="alert" className="text-sm text-danger">{state.error}</p>}
       {state?.ok && <p className="text-sm text-success">{state.ok}</p>}
-      <button type="submit" disabled={pending} className="btn-primary">{pending ? "Saving…" : editing ? "Save changes" : "Create task"}</button>
+      <FeedbackButton type="submit" disabled={pending} className="btn-primary">{pending ? "Saving…" : editing ? "Save changes" : "Create task"}</FeedbackButton>
     </form>
   );
 }

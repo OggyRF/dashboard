@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/feedback-link";
 import { AlertTriangle, Plus, Search, Upload } from "lucide-react";
 import { Avatar } from "@/components/avatar";
 import { requirePermission } from "@/lib/auth/current-user";

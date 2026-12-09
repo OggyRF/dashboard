@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useRef } from "react";
+import { useRef } from "react";
+import { useFeedbackActionState, FeedbackButton } from "@/components/feedback";
 import { Trash2 } from "lucide-react";
 import type { ActionResult } from "@/server/actions/helpers";
 
@@ -21,7 +22,7 @@ export function DeleteButton({
   typeName?: string;
   iconOnly?: boolean;
 }) {
-  const [state, formAction, pending] = useActionState(action, undefined);
+  const [state, formAction, pending] = useFeedbackActionState(action, undefined);
   const typed = useRef<HTMLInputElement>(null);
   return (
     <form
@@ -39,10 +40,10 @@ export function DeleteButton({
     >
       {Object.entries(fields).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       {typeName && <input ref={typed} type="hidden" name="confirmName" defaultValue="" />}
-      <button type="submit" disabled={pending} className={`btn-danger inline-flex items-center gap-1.5 ${iconOnly ? "px-2.5 py-1.5" : ""}`} aria-label={label} title={label}>
+      <FeedbackButton type="submit" disabled={pending} className={`btn-danger inline-flex items-center gap-1.5 ${iconOnly ? "px-2.5 py-1.5" : ""}`} aria-label={label} title={label}>
         <Trash2 className="h-4 w-4" />
         {!iconOnly && (pending ? "Deleting…" : label)}
-      </button>
+      </FeedbackButton>
       {state?.error && <span role="alert" className="text-xs text-danger">{state.error}</span>}
     </form>
   );
