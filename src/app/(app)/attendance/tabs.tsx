@@ -7,7 +7,7 @@ export function AttendanceTabs({ active, owner, manager = false }: { active: str
       { href: "/attendance/team", label: "Team Live" },
       { href: "/attendance/monthly", label: "Monthly Sheet" },
     ] : []),
-    ...(owner ? [{ href: "/attendance/notes", label: "Work notes" }] : []),
+    ...(owner ? [{ href: "/attendance/notes", label: "Work notes" }, { href: "/attendance/calendar", label: "Company Calendar" }] : []),
   ];
   return <Tabs tabs={tabs} active={active} />;
 }

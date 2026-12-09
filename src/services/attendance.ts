@@ -13,7 +13,7 @@ import {
   type EventType,
 } from "@/lib/attendance/compute";
 import { CONNECTION_WARNING_MINUTES, DESKTOP_ONLY_MESSAGE, IDLE_STOP_MINUTES, IDLE_STOP_NOTE } from "@/lib/attendance/presence";
-import { addDays, dateFromKey, istDateKey, istDateTime, isValidKey, isValidMonth, keyFromDbDate, monthKeys } from "@/lib/dates";
+import { addDays, WEEKLY_OFF_DAYS, weekday, dateFromKey, istDateKey, istDateTime, isValidKey, isValidMonth, keyFromDbDate, monthKeys } from "@/lib/dates";
 import { lineTitle } from "@/lib/daily-labels";
 import { forbidden, invalid, notFound } from "@/lib/errors";
 import type { SessionUser } from "@/services/auth";
@@ -320,6 +320,8 @@ export type TeamMemberToday = {
   summary: DaySummary;
   autoClosed: boolean;
   onLeave: boolean;
+  holiday: string | null;
+  weeklyOff: boolean;
   connectionInterrupted: boolean;
   autoStopped: boolean;
 };
@@ -329,7 +331,7 @@ export async function teamToday(actor: SessionUser, now = new Date()): Promise<T
   await sweepIdle(now);
   const key = istDateKey(now);
   const date = dateFromKey(key);
-  const [users, days, leaves] = await Promise.all([
+  const [users, days, leaves, holiday] = await Promise.all([
     db.user.findMany({ where: { status: "ACTIVE", role: { not: "OWNER" } }, orderBy: { name: "asc" }, select: { id: true, name: true, role: true } }),
     db.attendanceDay.findMany({
       where: { date },
@@ -337,18 +339,20 @@ export async function teamToday(actor: SessionUser, now = new Date()): Promise<T
     }),
     db.leaveRequest.findMany({
       where: { status: "APPROVED", fromDate: { lte: date }, toDate: { gte: date } },
-      select: { userId: true },
+      select: { userId: true, halfDay: true },
     }),
+    db.holiday.findUnique({where:{date},select:{name:true}}),
   ]);
   const byUser = new Map(days.map((d) => [d.userId, d]));
-  const onLeave = new Set(leaves.map((l) => l.userId));
+  const weeklyOff = WEEKLY_OFF_DAYS.includes(weekday(key));
+  const onLeave = new Set(leaves.filter(l=>!l.halfDay).map((l) => l.userId));
   return users.map((u) => {
     const day = byUser.get(u.id);
     const summary = summarizeDay(day ? effectiveEvents(day.events, day.corrections) : [], now);
     const connectionInterrupted = summary.state === "WORKING" && (!day?.lastSeenAt || now.getTime() - day.lastSeenAt.getTime() > CONNECTION_WARNING_MINUTES * 60_000);
     const last = day ? effectiveEvents(day.events, day.corrections).at(-1) : null;
     const autoStopped = summary.state === "LOGGED_OUT" && !!day && (day.autoClosed || day.events.some(e => e.id === last?.id && e.note === IDLE_STOP_NOTE));
-    return { userId: u.id, name: u.name, role: u.role, summary, autoClosed: day?.autoClosed ?? false, onLeave: onLeave.has(u.id), connectionInterrupted, autoStopped };
+    return { userId: u.id, name: u.name, role: u.role, summary, autoClosed: day?.autoClosed ?? false, onLeave: !holiday && !weeklyOff && onLeave.has(u.id), holiday: holiday?.name ?? null, weeklyOff, connectionInterrupted, autoStopped };
   });
 }
 

@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AttendanceControl } from "@/components/attendance-control";
 import { WorkReportEditor } from "@/components/work-report-editor";
-import { AttendanceSheet } from "@/components/attendance-sheet";
+import { IndividualAttendanceCalendar } from "@/components/individual-attendance-calendar";
+import { personMonthCalendar } from "@/services/team-attendance";
 import { MonthNav } from "@/components/month-nav";
 import { requirePermission, requireUser } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
 import { istDateKey, isValidMonth } from "@/lib/dates";
-import { getToday, monthSheet } from "@/services/attendance";
+import { getToday } from "@/services/attendance";
 import { AttendanceTabs } from "./tabs";
 
 export const metadata: Metadata = { title: "Attendance" };
@@ -18,10 +19,10 @@ export default async function AttendancePage({ searchParams }: PageProps<"/atten
   const todayKey = istDateKey(new Date());
   const requested = String((await searchParams).month ?? "");
   const month = isValidMonth(requested) ? requested : todayKey.slice(0, 7);
-  const [today, sheet] = await Promise.all([getToday(user), monthSheet(user, user.id, month)]);
+  const [today, sheet] = await Promise.all([getToday(user), personMonthCalendar(user, user.id, month)]);
 
   return (
-    <div className="max-w-5xl space-y-6">
+    <div className="space-y-6">
       <h1 className="page-title">Attendance</h1>
       <AttendanceTabs active="/attendance" owner={false} manager={can(user.role, "attendance.teamRead")} />
       <section className="card">
@@ -35,7 +36,7 @@ export default async function AttendancePage({ searchParams }: PageProps<"/atten
           <MonthNav month={month} />
         </div>
         <p className="text-sm text-muted">Your record is read-only. If something is wrong, message the owners.</p>
-        <AttendanceSheet rows={sheet.rows} totals={sheet.totals} todayKey={todayKey} />
+        <IndividualAttendanceCalendar key={month} row={sheet.row} month={month} today={sheet.today} workingDays={sheet.workingDays} owner={false} showNotes />
       </section>
     </div>
   );
