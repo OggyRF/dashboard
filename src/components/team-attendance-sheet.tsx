@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/feedback-link";
 import { cellShade, cellLabel, HOLIDAY_NUMBER } from "@/lib/attendance/calendar-style";
 import { ROLE_LABELS } from "@/lib/auth/permissions";
 import { formatMinutes, formatDayKey } from "@/lib/dates";
@@ -81,7 +81,7 @@ export function TeamAttendanceSheet({ rows, calendar, today, month, owner }: {
     </div>
     <p className="text-xs text-muted">Showing {visible.length} of {rows.length} · Daily status and approved leave are separate; attendance days count any recorded login. Current-day hours are provisional. Totals exclude future dates.</p>
     {cell && selectedRow && <div className="fixed inset-0 z-[60] flex justify-end bg-black/30" onClick={()=>setSelected(null)}>
-      <aside role="dialog" aria-modal="true" aria-label="Attendance details" className="h-full w-full max-w-md overflow-y-auto bg-surface p-5 shadow-xl" onClick={e=>e.stopPropagation()}>
+      <aside role="dialog" aria-modal="true" aria-label="Attendance details" className="feedback-drawer h-full w-full max-w-md overflow-y-auto bg-surface p-5 shadow-xl" onClick={e=>e.stopPropagation()}>
         <div className="flex items-center justify-between"><h2 className="text-lg font-semibold">{selectedRow.name}</h2><button type="button" className="btn-secondary" onClick={()=>setSelected(null)}>Close</button></div>
         <p className="mt-1 text-sm text-muted">{formatDayKey(cell.key)} · {cellLabel(cell)}</p>
         <dl className="my-5 grid grid-cols-2 gap-3">{[["Login",cell.login??"—"],["Logout",cell.logout??"—"],["Break",formatMinutes(cell.breaks)],["Worked",formatMinutes(cell.worked)],["Break count",cell.breakCount],["Auto-stopped",cell.autoStopped?"Yes":"No"]].map(([k,v])=><div key={k} className="rounded-lg bg-background p-3"><dt className="text-xs text-muted">{k}</dt><dd className="font-semibold tabular-nums">{v}</dd></div>)}</dl>

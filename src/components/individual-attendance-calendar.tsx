@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/components/feedback-link";
 import { useEffect, useState } from "react";
 import { cellLabel, cellShade, HOLIDAY_NUMBER, monthGrid, WEEKDAYS } from "@/lib/attendance/calendar-style";
 import { formatDayKey, formatMinutes, formatMonth } from "@/lib/dates";
@@ -50,7 +50,7 @@ export function IndividualAttendanceCalendar({row,month,today,workingDays,owner,
     {!compact&&<div className="hidden print:block"><h2 className="font-semibold">Daily attendance</h2><table className="w-full text-xs"><thead><tr>{["Date","Status","In","Out","Break","Worked"].map(h=><th key={h} className="text-left border-b p-1">{h}</th>)}</tr></thead><tbody>{row.cells.filter(c=>c.key<=today||c.holiday||c.weeklyOff).map(c=><tr key={c.key}><td className="p-1 border-b">{formatDayKey(c.key)}</td><td>{cellLabel(c)}</td><td>{c.login??"—"}</td><td>{c.logout??"—"}</td><td>{c.login?formatMinutes(c.breaks):"—"}</td><td>{c.login?formatMinutes(c.worked):"—"}</td></tr>)}</tbody></table></div>}
     {showNotes&&includeNotes&&<div className="hidden print:block"><h2 className="font-semibold">Work reports</h2>{row.cells.filter(c=>c.note).map(c=><div key={c.key} className="my-2 break-inside-avoid"><h3 className="font-medium text-xs">{formatDayKey(c.key)}</h3><p className="whitespace-pre-wrap text-xs">{c.note}</p></div>)}</div>}
     <p className="text-xs text-muted">Working-day total covers the whole month; attendance totals are through today. Recorded holiday work is retained. Present counts recorded login days, including holiday work; leave is shown separately.</p>
-    {cell&&<div className="fixed inset-0 z-50 flex justify-end bg-black/30 print:hidden" onClick={()=>setSelected(null)}><aside className="h-full w-full max-w-md overflow-y-auto bg-surface p-5 shadow-xl" role="dialog" aria-modal="true" aria-label="Daily attendance" onClick={e=>e.stopPropagation()}>
+    {cell&&<div className="fixed inset-0 z-50 flex justify-end bg-black/30 print:hidden" onClick={()=>setSelected(null)}><aside className="feedback-drawer h-full w-full max-w-md overflow-y-auto bg-surface p-5 shadow-xl" role="dialog" aria-modal="true" aria-label="Daily attendance" onClick={e=>e.stopPropagation()}>
       <div className="flex items-center justify-between"><h2 className="text-lg font-semibold">{formatDayKey(cell.key,{weekday:"long",day:"numeric",month:"long"})}</h2><button type="button" className="btn-secondary" onClick={()=>setSelected(null)}>Close</button></div>
       <p className={"mt-2 rounded-lg p-2 text-sm font-medium "+cellShade(cell)}>{cellLabel(cell)}</p>
       <dl className="my-4 grid grid-cols-2 gap-2">{[["First login",cell.login??"—"],["Last logout",cell.logout??"—"],["Break duration",formatMinutes(cell.breaks)],["Net worked",formatMinutes(cell.worked)],["Break count",cell.breakCount],["Auto-stop",cell.autoStopped?"Yes":"No"]].map(([k,v])=><div key={k} className="rounded-lg bg-background p-3"><dt className="text-xs text-muted">{k}</dt><dd className="font-semibold tabular-nums">{v}</dd></div>)}</dl>

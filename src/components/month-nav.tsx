@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/feedback-link";
 import { formatMonth, shiftMonth } from "@/lib/dates";
 
 // Previous / next month links that keep other query parameters.
