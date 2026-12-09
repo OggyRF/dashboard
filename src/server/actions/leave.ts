@@ -23,6 +23,7 @@ export async function applyForLeaveAction(_s: ActionResult, formData: FormData):
     return { error: errorMessage(e) };
   }
   revalidatePath("/leave");
+  revalidatePath("/attendance","layout");
   return { ok: "Leave requested. The owners have been notified." };
 }
 
@@ -35,6 +36,7 @@ export async function cancelLeaveAction(_s: ActionResult, formData: FormData): P
     return { error: errorMessage(e) };
   }
   revalidatePath("/leave");
+  revalidatePath("/attendance","layout");
   return { ok: wasApproved ? "Leave cancelled. The owners have been told." : "Request cancelled." };
 }
 
@@ -47,6 +49,7 @@ export async function decideLeaveAction(_s: ActionResult, formData: FormData): P
     return { error: errorMessage(e) };
   }
   revalidatePath("/leave");
+  revalidatePath("/attendance","layout");
   return { ok: approve ? "Approved." : "Rejected." };
 }
 
@@ -60,6 +63,7 @@ export async function addHolidayAction(_s: ActionResult, formData: FormData): Pr
   revalidatePath("/settings/holidays");
   revalidatePath("/attendance","layout");
   revalidatePath("/leave");
+  revalidatePath("/attendance","layout");
   return { ok: "Holiday added." };
 }
 
@@ -81,6 +85,7 @@ export async function updateHolidayAction(_s: ActionResult, formData: FormData):
   revalidatePath("/settings/holidays");
   revalidatePath("/attendance","layout");
   revalidatePath("/leave");
+  revalidatePath("/attendance","layout");
   return { ok: "Saved." };
 }
 

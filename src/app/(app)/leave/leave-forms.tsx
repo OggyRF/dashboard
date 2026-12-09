@@ -16,9 +16,9 @@ export function ApplyForLeave({ calendar }: { calendar: CalendarProps }) {
   return (
     <div className="space-y-4">
       <LeaveCalendar {...calendar} picked={from ? { from, to: to || from } : undefined} onPick={(f, t) => { setFrom(f); setTo(t); }} />
-      <form action={action} className="card space-y-4">
+      <form id="apply-leave" action={action} className="card scroll-mt-24 space-y-4">
         <h2 className="text-lg font-bold">Apply for leave</h2>
-        <p className="text-sm text-muted">Click a start day and an end day on the calendar, or type the dates.</p>
+        <p className="text-sm text-muted">Choose Select leave dates on the calendar, click a day to view its details, or type the dates below.</p>
         <div className="grid gap-4 sm:grid-cols-4">
           <div>
             <label htmlFor="fromDate" className="label">From</label>

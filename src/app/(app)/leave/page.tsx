@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/feedback-link";
+import { AttendanceRefresh } from "@/components/attendance-refresh";
 import { MonthNav } from "@/components/month-nav";
 import { requirePermission } from "@/lib/auth/current-user";
 import { can } from "@/lib/auth/permissions";
@@ -28,6 +29,7 @@ export default async function LeavePage({ searchParams }: PageProps<"/leave">) {
   const requested = String((await searchParams).month ?? "");
   const month = isValidMonth(requested) ? requested : todayKey.slice(0, 7);
   const owner = can(user.role, "leave.approve");
+  const teamAccess = can(user.role, "leave.teamRead");
 
   const [calendar, mine, pending, decided] = await Promise.all([
     leaveCalendar(user, month),
@@ -35,12 +37,13 @@ export default async function LeavePage({ searchParams }: PageProps<"/leave">) {
     owner ? pendingLeave(user) : Promise.resolve([]),
     owner ? recentDecisions(user) : Promise.resolve([]),
   ]);
-  const calendarProps = { month, todayKey, entries: calendar.entries, holidays: calendar.holidays, weeklyOff: WEEKLY_OFF_DAYS };
+  const calendarProps = { month, todayKey, entries: calendar.entries, holidays: calendar.holidays, weeklyOff: WEEKLY_OFF_DAYS, teamAccess };
 
   return (
-    <div className="max-w-5xl space-y-6">
+    <div className="space-y-5">
+      {teamAccess && <AttendanceRefresh />}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="page-title">Leave</h1>
+        <div><h1 className="page-title">Leave</h1><p className="text-sm text-muted">Leave requests, team availability and company holidays.</p></div>
         <div className="flex flex-wrap items-center gap-2">{owner&&<Link href={"/attendance/calendar?month="+month} className="btn-secondary">Company Calendar</Link>}<MonthNav month={month} /></div>
       </div>
 
@@ -66,8 +69,8 @@ export default async function LeavePage({ searchParams }: PageProps<"/leave">) {
         </section>
       )}
 
-      {owner && <p className="text-sm text-muted">The calendar shows everyone&apos;s leave. Owners can also apply below.</p>}
-      <ApplyForLeave calendar={calendarProps} />
+      {teamAccess && <p className="text-sm text-muted">{owner ? "Review requests and plan team availability. Both owners see the same approval queue." : "See your team’s approved and pending leave for planning. Only owners can make approval decisions."}</p>}
+      <ApplyForLeave key={month} calendar={calendarProps} />
 
       <section className="card p-0">
         <h2 className="border-b border-border px-4 py-3 font-semibold">My requests</h2>
@@ -90,7 +93,7 @@ type Row = Awaited<ReturnType<typeof myLeave>>[number];
 function RequestTable({ rows, cancelFrom, showName }: { rows: Row[]; cancelFrom?: string; showName?: boolean }) {
   if (!rows.length) return <p className="px-4 py-4 text-sm text-muted">No requests yet.</p>;
   return (
-    <table className="w-full text-sm">
+    <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b border-border text-left text-xs text-muted">{showName&&<th className="px-4 py-2">Employee</th>}<th className="px-4 py-2">Dates</th><th className="px-4 py-2">Type</th><th className="px-4 py-2">Days</th><th className="px-4 py-2">Status / decision</th><th className="px-4 py-2">Action</th></tr></thead>
       <tbody>
         {rows.map((r) => (
           <tr key={r.id} className="border-b border-border last:border-0 transition hover:bg-background/60">
@@ -100,12 +103,12 @@ function RequestTable({ rows, cancelFrom, showName }: { rows: Row[]; cancelFrom?
             <td className="px-4 py-2 tabular-nums">{Number(r.days)} d</td>
             <td className="px-4 py-2">
               <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[r.status]}`}>{r.status.charAt(0) + r.status.slice(1).toLowerCase()}</span>
-              {r.decidedBy && <span className="ml-2 text-xs text-muted">by {r.decidedBy.name}{r.decisionNote ? `: “${r.decisionNote}”` : ""}</span>}
+              {r.decidedBy && <span className="ml-2 text-xs text-muted">by {r.decidedBy.name}{r.decidedAt ? ` · ${formatDayKey(istDateKey(r.decidedAt))}` : ""}{r.decisionNote ? `: “${r.decisionNote}”` : ""}</span>}
             </td>
             <td className="px-4 py-2 text-right">{cancelFrom && canCancelLeave(r, cancelFrom) && <CancelLeave id={r.id} />}</td>
           </tr>
         ))}
       </tbody>
-    </table>
+    </table></div>
   );
 }

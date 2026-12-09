@@ -11,6 +11,7 @@ export const PERMISSIONS = {
   "attendance.correct": ["OWNER"],
   "leave.apply": ["OWNER", "STRATEGY", "EXECUTION", "OFFPAGE"],
   "leave.approve": ["OWNER"],
+  "leave.teamRead": ["OWNER", "STRATEGY"],
   "messages.sendToOwners": ["OWNER", "STRATEGY", "EXECUTION", "OFFPAGE"],
   "messages.ownerInbox": ["OWNER"],
   "chat.use": ["OWNER", "STRATEGY", "EXECUTION", "OFFPAGE"],

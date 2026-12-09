@@ -175,15 +175,17 @@ export async function recentDecisions(actor: SessionUser) {
   });
 }
 
-export type CalendarEntry = { key: string; name: string; status: "PENDING" | "APPROVED"; halfDay: boolean; mine: boolean };
+export type CalendarEntry = { requestId: string; key: string; name: string; status: "PENDING" | "APPROVED"; halfDay: boolean; mine: boolean };
 
-// Month calendar: owners see everyone's leave, members only their own.
+// Owners and strategy managers see team scheduling; others see only their own.
+// Reasons and decision notes are deliberately excluded from this projection.
 export async function leaveCalendar(user: SessionUser, month: string) {
   if (!isValidMonth(month)) throw invalid("Pick a valid month.");
   const keys = monthKeys(month);
   const first = dateFromKey(keys[0]);
   const last = dateFromKey(keys.at(-1)!);
-  const everyone = can(user.role, "leave.approve");
+  if (!can(user.role, "leave.apply")) throw forbidden();
+  const everyone = can(user.role, "leave.teamRead");
   const [requests, holidays] = await Promise.all([
     db.leaveRequest.findMany({
       where: {
@@ -192,7 +194,7 @@ export async function leaveCalendar(user: SessionUser, month: string) {
         toDate: { gte: first },
         ...(everyone ? {} : { userId: user.id }),
       },
-      include: { user: { select: { name: true } } },
+      select: { id: true, userId: true, fromDate: true, toDate: true, status: true, halfDay: true, user: { select: { name: true } } },
     }),
     db.holiday.findMany({ where: { date: { gte: first, lte: last } } }),
   ]);
@@ -200,7 +202,7 @@ export async function leaveCalendar(user: SessionUser, month: string) {
   for (const r of requests) {
     for (let key = keyFromDbDate(r.fromDate); key <= keyFromDbDate(r.toDate); key = addDays(key, 1)) {
       if (key.startsWith(month) && !WEEKLY_OFF_DAYS.includes(weekday(key)) && !holidays.some(h=>keyFromDbDate(h.date)===key)) {
-        entries.push({ key, name: r.user.name, status: r.status as "PENDING" | "APPROVED", halfDay: r.halfDay, mine: r.userId === user.id });
+        entries.push({ requestId: r.id, key, name: r.user.name, status: r.status as "PENDING" | "APPROVED", halfDay: r.halfDay, mine: r.userId === user.id });
       }
     }
   }
