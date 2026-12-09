@@ -1,6 +1,7 @@
 "use client";
 import { createContext, useActionState, useCallback, useContext, useRef, useState, type ReactNode, type ComponentProps } from "react";
 import { useFormStatus } from "react-dom";
+import type { ActionResult } from "@/server/actions/helpers";
 type Toast={id:number;message:string;error:boolean};
 const Context=createContext<(message:string,error?:boolean)=>void>(()=>{});
 export function FeedbackProvider({children}:{children:ReactNode}){
@@ -15,9 +16,9 @@ export function FeedbackProvider({children}:{children:ReactNode}){
   return <Context.Provider value={notify}>{children}<div className="feedback-toasts print:hidden">{toasts.map(t=><div key={t.id} role={t.error?"alert":"status"} className={"feedback-toast "+(t.error?"feedback-toast-error":"feedback-toast-ok")}><span aria-hidden="true" className="feedback-toast-icon">{t.error?"!":"✓"}</span><span className="flex-1 text-sm">{t.message}</span><button type="button" onClick={()=>dismiss(t.id)} aria-label="Dismiss notification" className="feedback-toast-close">×</button></div>)}</div></Context.Provider>;
 }
 export function useFeedback(){return useContext(Context);}
-export function useFeedbackActionState<S,P>(action:(state:S,payload:P)=>S|Promise<S>,initial:S){
+export function useFeedbackActionState(action:(state:ActionResult,payload:FormData)=>ActionResult|Promise<ActionResult>,initial:ActionResult){
   const notify=useFeedback();
-  return useActionState<S,P>(async(state,payload)=>{
+  return useActionState<ActionResult,FormData>(async(state,payload)=>{
     const result=await action(state,payload);
     if(result&&typeof result==="object"){
       if("error" in result&&typeof result.error==="string"&&result.error)notify(result.error,true);
