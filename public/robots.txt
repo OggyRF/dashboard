@@ -1,2 +1,7 @@
+# Google must be able to read the dashboard's noindex headers and meta tags.
+# Private pages still require a signed-in session.
+User-agent: Googlebot
+Allow: /
+
 User-agent: *
 Disallow: /
