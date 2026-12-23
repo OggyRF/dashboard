@@ -8,9 +8,10 @@ import { STATE_COOKIE, callbackUrl, sameState } from "../redirect";
 // Google sends the owner back here after the consent screen.
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const back = (query: string) => Response.redirect(new URL(`/settings/google?${query}`, request.url));
+  const redirectUri = callbackUrl(request);
+  const back = (query: string) => Response.redirect(new URL(`/settings/google?${query}`, redirectUri));
   const user = await getCurrentUser();
-  if (!user) return Response.redirect(new URL("/login", request.url));
+  if (!user) return Response.redirect(new URL("/login", redirectUri));
   if (!can(user.role, "google.connect")) return new Response("Not allowed", { status: 403 });
 
   const store = await cookies();
@@ -22,7 +23,7 @@ export async function GET(request: Request) {
   if (!code) return back("error=denied");
 
   try {
-    const { refreshToken, email } = await exchangeCode(code, callbackUrl(request));
+    const { refreshToken, email } = await exchangeCode(code, redirectUri);
     await saveConnection(user, email, refreshToken, (await requestMeta()).ip);
   } catch (e) {
     if (e instanceof GoogleError) return back(`error=google&message=${encodeURIComponent(e.message.slice(0, 200))}`);
