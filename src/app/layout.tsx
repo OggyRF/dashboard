@@ -19,7 +19,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full">
         {process.env.DASHBOARD_ENV === "preview" && (
           <div className="bg-amber-200 px-4 py-2 text-center text-sm font-semibold text-slate-950">
-            Preview · Test data only · Do not enter real employee or client details
+            Preview · Test data only · Do not enter real employee or client details ·{" "}
+            <a href="/login" className="underline">Switch profile</a>
           </div>
         )}
         <FeedbackProvider>{children}</FeedbackProvider>
