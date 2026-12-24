@@ -1,6 +1,8 @@
 import { db } from "@/lib/db";
 import { addDays, istDateKey, monthKeys, shiftMonth } from "@/lib/dates";
 import { GoogleError, ga4BatchReports, type Ga4Report, type Ga4Request } from "@/lib/google/api";
+import { isPreview } from "@/lib/environment";
+import { sampleGa4Reports } from "@/lib/sample-google";
 import type { SessionUser } from "@/services/auth";
 import { requireClient } from "@/services/clients";
 import { googleAccessToken } from "@/services/google";
@@ -195,6 +197,18 @@ export function parseReports(main: Ga4Report[], series: Ga4Report[], w: Ga4Windo
   };
 }
 
+// The preview site has no Google connection, so it gets made-up numbers.
+export async function ga4Reports<T extends Ga4Request[][]>(property: string, batches: [...T]): Promise<{ [K in keyof T]: Ga4Report[] }> {
+  let reports: Ga4Report[][];
+  if (isPreview()) {
+    reports = batches.map((b) => sampleGa4Reports(property, b));
+  } else {
+    const token = await googleAccessToken();
+    reports = await Promise.all(batches.map((b) => ga4BatchReports(token, property, b)));
+  }
+  return reports as { [K in keyof T]: Ga4Report[] };
+}
+
 export async function clientAnalytics(actor: SessionUser, clientId: string, input: { range?: string; month?: string } = {}, now = new Date()) {
   await requireClient(actor, clientId);
   // GA4 counts days in the property's own time zone; for Indian sites that is India time.
@@ -208,9 +222,8 @@ export async function clientAnalytics(actor: SessionUser, clientId: string, inpu
   const hit = cache.get(key);
   if (hit && now.getTime() - hit.at < CACHE_MS) return { source, ...pick, view: hit.value, error: null } as const;
   try {
-    const token = await googleAccessToken();
     const [mainReq, seriesReq] = buildRequests(w, weekly);
-    const [main, series] = await Promise.all([ga4BatchReports(token, source.externalId, mainReq), ga4BatchReports(token, source.externalId, seriesReq)]);
+    const [main, series] = await ga4Reports(source.externalId, [mainReq, seriesReq]);
     const view = parseReports(main, series, w, weekly);
     cache.set(key, { at: now.getTime(), value: view });
     if (cache.size > 500) cache.delete(cache.keys().next().value!);

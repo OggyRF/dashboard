@@ -15,3 +15,7 @@ export function checkEnvironment(env: Record<string, string | undefined>, connec
     throw new Error("Remove integration and production credentials from preview");
   }
 }
+
+export function isPreview() {
+  return process.env.DASHBOARD_ENV === "preview";
+}
