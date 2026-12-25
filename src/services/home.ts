@@ -55,11 +55,11 @@ async function boxClients(user: SessionUser, id?: string) {
     where: { AND: [visibleClients(user), { status: "ACTIVE" }, id ? { id } : {}] },
     orderBy: { name: "asc" },
     include: {
-      strategicOwner: person,
+      strategicOwner: { select: { id: true, name: true, role: true } },
       executionOwner: person,
       channel: { select: { id: true } },
       dataSources: { select: { id: true, kind: true } },
-      assignments: { where: { user: { status: "ACTIVE" } }, select: { user: person } },
+      assignments: { where: { user: { status: "ACTIVE" } }, select: { user: { select: { id: true, name: true, role: true } } } },
     },
   });
 }
@@ -86,12 +86,14 @@ async function toBoxes(user: SessionUser, clients: Awaited<ReturnType<typeof box
       gsc = [metric("Clicks", days.map((d) => d?.clicks ?? 0)), metric("Impressions", days.map((d) => d?.impressions ?? 0))];
     }
     const t = gsc ? trend(gsc[0]!.lastTotal, gsc[0]!.prevTotal) : null;
-    const members = new Map(c.assignments.map((a) => [a.user.id, a.user]));
+    const members = new Map(c.assignments.map((a) => [a.user.id, { id: a.user.id, name: a.user.name }]));
+    // Only strategy people get asked about a client, never an owner listed as strategist.
+    const strategist = [c.strategicOwner, ...c.assignments.map((a) => a.user)].find((p) => p?.role === "STRATEGY");
     return {
       id: c.id,
       name: c.name,
       channelId: c.channel?.id ?? null,
-      strategist: c.strategicOwner,
+      strategist: strategist ? { id: strategist.id, name: strategist.name } : null,
       manager: c.executionOwner,
       members: [...members.values()].filter((m) => m.id !== user.id),
       ranges: end ? rangesEnding(end) : null,
@@ -250,7 +252,7 @@ export type MeetView = { id: string; clientId: string; clientName: string; fromI
 // person. Owners see all of them.
 export async function upcomingMeets(user: SessionUser, now = new Date()): Promise<MeetView[]> {
   const events = await db.activityEvent.findMany({
-    where: { type: "meet", client: visibleClients(user), createdAt: { gte: new Date(now.getTime() - 45 * 86_400_000) } },
+    where: { type: "meet", client: { AND: [visibleClients(user), { status: "ACTIVE" }] }, createdAt: { gte: new Date(now.getTime() - 45 * 86_400_000) } },
     orderBy: { createdAt: "asc" },
     include: { client: { select: { id: true, name: true } } },
   });

@@ -189,8 +189,8 @@ function Actions({ box, viewer, face, dipping }: { box: ClientBox; viewer: Viewe
     already: "Already in action",
     will: "Will take action",
     meet: "Fix a meet",
-    ping: `Ping ${target?.name ?? ""}`,
-    ask: `Ask ${box.strategist?.name ?? ""}`,
+    ping: `Ping ${target?.name.split(" ")[0] ?? ""}`,
+    ask: `Ask ${box.strategist?.name.split(" ")[0] ?? ""}`,
   };
   const send = (input: Record<string, string>) =>
     start(async () => {
