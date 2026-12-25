@@ -160,7 +160,7 @@ function Line({ metric }: { metric: Metric }) {
 }
 
 // Owners' one-tap "what is the update?" from the attention box.
-export function AskButton({ clientId, name }: { clientId: string; name: string }) {
+export function AskButton({ clientId, name }: { clientId: string; name?: string }) {
   const notify = useFeedback();
   const [pending, start] = useTransition();
   return (
@@ -173,7 +173,7 @@ export function AskButton({ clientId, name }: { clientId: string; name: string }
         notify(result?.error ?? "Sent to the client's chat group", !!result?.error);
       })}
     >
-      Ask {name}
+      {name ? `Ask ${name}` : "Ask in group"}
     </button>
   );
 }
@@ -189,8 +189,8 @@ function Actions({ box, viewer, face, dipping }: { box: ClientBox; viewer: Viewe
     already: "Already in action",
     will: "Will take action",
     meet: "Fix a meet",
-    ping: `Ping ${target?.name ?? ""}`,
-    ask: `Ask ${box.strategist?.name ?? ""}`,
+    ping: `Ping ${target?.name.split(" ")[0] ?? ""}`,
+    ask: box.strategist ? `Ask ${box.strategist.name.split(" ")[0]}` : "Ask in group",
   };
   const send = (input: Record<string, string>) =>
     start(async () => {

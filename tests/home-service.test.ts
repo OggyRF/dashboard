@@ -42,6 +42,17 @@ describe("home page client boxes", () => {
     await expect(clientAction(stranger, { clientId: client.id, kind: "ping" }, null)).rejects.toThrow(/not found/);
   });
 
+  it("never asks an owner, and hides paused clients", async () => {
+    const { owner, strategist, client } = await setup();
+    await db.client.update({ where: { id: client.id }, data: { strategicOwnerId: owner.id } });
+    await db.clientAssignment.deleteMany({ where: { clientId: client.id, userId: strategist.id } });
+    expect((await clientBoxes(owner))[0]!.strategist).toBeNull();
+    await clientAction(owner, { clientId: client.id, face: "gsc", kind: "ask" }, null);
+    expect((await lastMessage()).body).toContain("Hey team, what is the update on this?");
+    await db.client.update({ where: { id: client.id }, data: { status: "PAUSED" } });
+    expect(await clientBoxes(owner)).toEqual([]);
+  });
+
   it("posts a ping with the numbers to the client chat and tells the manager", async () => {
     const { offpage, manager, client } = await setup();
     await clientAction(offpage, { clientId: client.id, kind: "ping" }, null);
