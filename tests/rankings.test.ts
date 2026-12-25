@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { locationsOf, movement, parseSerpTab, parseSheetLink, summarize } from "@/lib/rankings";
+import { forLocation, locationsOf, movement, parseCsv, parseSerpTab, parseSheetLink, summarize } from "@/lib/rankings";
 
 const serial = (day: string) => (Date.parse(day) - Date.UTC(1899, 11, 30)) / 86_400_000;
 
@@ -37,5 +37,25 @@ describe("reading a SERP tab", () => {
     expect(parseSheetLink("https://docs.google.com/spreadsheets/d/abcdefghijklmnopqrstuvwxyz/edit?gid=12#gid=12")).toEqual({ id: "abcdefghijklmnopqrstuvwxyz", gid: 12 });
     expect(parseSheetLink("https://docs.google.com/spreadsheets/d/abcdefghijklmnopqrstuvwxyz/edit")).toBeNull();
     expect(locationsOf("Dubai, Abu Dhabi and London")).toEqual(["Dubai", "Abu Dhabi", "London"]);
+  });
+});
+
+describe("a sheet with a column per city", () => {
+  const values = parseCsv(
+    'Keyword,Searches/mo,mumbai 26 Oct,pune 26 Oct,"mumbai\n28 NOV",pune 30 Nov,"mumbai\n7 Dce",pune 7 dec,mumbai 18 Dce,pune 7 dec\r\n"care, at home","1,900",NA,4,7,22,5,24,3,20',
+  );
+  const grid = parseSerpTab(values, "2026-12-25")!;
+
+  it("keeps each city's own dates and fixes a repeated one", () => {
+    expect(grid.locations!.map((l) => l.name)).toEqual(["Mumbai", "Pune"]);
+    expect(forLocation(grid, "Mumbai").dates).toEqual(["2026-10-26", "2026-11-28", "2026-12-07", "2026-12-18"]);
+    expect(forLocation(grid, "Pune")).toEqual({
+      dates: ["2026-10-26", "2026-11-30", "2026-12-07", "2026-12-18"],
+      rows: [{ keyword: "care, at home", location: "Pune", volume: 1900, positions: [4, 22, 24, 20] }],
+    });
+  });
+
+  it("counts a keyword once across cities", () => {
+    expect(summarize(grid, 3)).toMatchObject({ total: 1, improved: 2, top3: 1 });
   });
 });

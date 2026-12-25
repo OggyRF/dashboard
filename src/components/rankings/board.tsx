@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { formatDayKey, formatMonth } from "@/lib/dates";
-import { movement, summarize, type Position } from "@/lib/rankings";
+import { forLocation, movement, summarize, type Position } from "@/lib/rankings";
 import { askKeywordAction, syncRankingsAction } from "@/server/actions/rankings";
 import type { RankingsView } from "@/services/rankings";
 import { SheetForm } from "./sheet-form";
@@ -53,8 +53,15 @@ export function RankingsBoard({ view, canLink }: { view: RankingsView; canLink: 
   const [note, setNote] = useState("");
   const [sent, setSent] = useState<string[]>([]);
   const [busy, start] = useTransition();
-  const { client, grid } = view;
+  const [place, setPlace] = useState("");
+  const { client } = view;
   if (!client) return <p className="card text-sm text-muted">No active clients to show yet.</p>;
+
+  const places = view.grid?.locations?.map((l) => l.name) ?? [];
+  const location = places.includes(place) ? place : "";
+  const grid = view.grid && forLocation(view.grid, location);
+  // "All locations" lists each keyword once per city.
+  const everywhere = places.length > 0 && !location;
 
   const dates = grid?.dates ?? [];
   const months = [...new Set(dates.map((d) => d.slice(0, 7)))].reverse();
@@ -65,7 +72,7 @@ export function RankingsBoard({ view, canLink }: { view: RankingsView; canLink: 
   const rows = grid?.rows ?? [];
   const change = (i: number) => movement(rows[i]!.positions[at - 1], rows[i]!.positions[at]);
   const shown = rows.filter((r, i) => {
-    if (!r.keyword.toLowerCase().includes(search.toLowerCase())) return false;
+    if (!`${r.keyword} ${r.location ?? ""}`.toLowerCase().includes(search.toLowerCase())) return false;
     const by = change(i) ?? 0;
     const now = r.positions[at];
     return filter === "All" || (filter === "Improved" && by > 0) || (filter === "Declined" && by < 0) || (filter === "Top 3" && !!now && now <= 3);
@@ -80,7 +87,7 @@ export function RankingsBoard({ view, canLink }: { view: RankingsView; canLink: 
 
   const copy = () => {
     const quote = (v: string | number) => `"${String(v).replace(/"/g, '""').replace(/^[=+\-@]/, "'$&")}"`;
-    const lines = [["Keyword", "Search volume", ...cols.map((i) => dates[i]!)], ...shown.map((r) => [r.keyword, r.volume ?? "", ...cols.map((i) => (r.positions[i] === 0 ? "NA" : (r.positions[i] ?? "")))])];
+    const lines = [["Keyword", ...(everywhere ? ["Location"] : []), "Search volume", ...cols.map((i) => dates[i]!)], ...shown.map((r) => [r.keyword, ...(everywhere ? [r.location ?? ""] : []), r.volume ?? "", ...cols.map((i) => (r.positions[i] === 0 ? "NA" : (r.positions[i] ?? "")))])];
     navigator.clipboard.writeText(lines.map((l) => l.map(quote).join(",")).join("\n")).then(
       () => setNote("CSV copied."),
       () => setNote("Your browser did not allow copying."),
@@ -101,7 +108,18 @@ export function RankingsBoard({ view, canLink }: { view: RankingsView; canLink: 
           </label>
           <div className="text-xs text-white/60">Search engine<div className="text-sm text-white">Google</div></div>
         </div>
-        {client.locations.length > 0 && (
+        {places.length > 0 ? (
+          <div className="mt-3 text-xs text-white/60">
+            Location
+            <div className="mt-1 flex flex-wrap gap-2">
+              {["", ...places].map((l) => (
+                <button key={l} type="button" aria-pressed={location === l} onClick={() => setPlace(l)} className={chip(location === l)}>
+                  {l || "All locations"}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : client.locations.length > 0 && (
           <div className="mt-3 text-xs text-white/60">
             Location
             <div className="mt-1 flex flex-wrap gap-2">
@@ -176,7 +194,7 @@ export function RankingsBoard({ view, canLink }: { view: RankingsView; canLink: 
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h2 className="font-semibold">Keyword rankings</h2>
-                <p className="text-xs text-white/60">{rows.length} keywords · {formatMonth(month)}</p>
+                <p className="text-xs text-white/60">{s.total} keywords · {location || (everywhere ? "All locations" : "Google")} · {formatMonth(month)}</p>
               </div>
               <button type="button" onClick={copy} className={chip(false)}>Copy CSV</button>
             </div>
@@ -191,6 +209,7 @@ export function RankingsBoard({ view, canLink }: { view: RankingsView; canLink: 
                 <thead>
                   <tr>
                     <th className="text-left">Keyword</th>
+                    {everywhere && <th className="text-left">Location</th>}
                     <th>Search volume</th>
                     {cols.map((i) => <th key={dates[i]} className="whitespace-nowrap">{short(dates[i]!)}</th>)}
                     <th>Change</th>
@@ -203,6 +222,7 @@ export function RankingsBoard({ view, canLink }: { view: RankingsView; canLink: 
                     return (
                       <tr key={rows.indexOf(r)}>
                         <td className="min-w-40 text-left">{r.keyword}</td>
+                        {everywhere && <td className="text-left text-white/60">{r.location}</td>}
                         <td className="text-white/60">{r.volume?.toLocaleString("en-IN") ?? "—"}</td>
                         {cols.map((i) => <td key={i} className={i === at ? "font-semibold" : "text-white/60"}>{show(r.positions[i])}</td>)}
                         <td className="whitespace-nowrap"><Change by={change(rows.indexOf(r))} from={r.positions[at - 1]} to={r.positions[at]} /></td>
@@ -222,7 +242,7 @@ export function RankingsBoard({ view, canLink }: { view: RankingsView; canLink: 
             {dropped.map(({ r, by }) => (
               <div key={rows.indexOf(r)} className="mt-3 flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  {r.keyword}
+                  {r.keyword}{everywhere && ` · ${r.location}`}
                   <div className="text-xs text-white/60">Position {show(r.positions[at - 1])} → {show(r.positions[at])}</div>
                 </div>
                 <Change by={by} from={r.positions[at - 1]} to={r.positions[at]} />
@@ -230,17 +250,17 @@ export function RankingsBoard({ view, canLink }: { view: RankingsView; canLink: 
                 {at === dates.length - 1 && client.channelId && (
                   <button
                     type="button"
-                    disabled={busy || sent.includes(`${client.id}:${r.keyword}`)}
+                    disabled={busy || sent.includes(`${client.id}:${r.location}:${r.keyword}`)}
                     onClick={() =>
                       start(async () => {
-                        const result = await askKeywordAction(client.id, r.keyword);
+                        const result = await askKeywordAction(client.id, r.keyword, r.location);
                         if (result?.error) setNote(result.error);
-                        else setSent((list) => [...list, `${client.id}:${r.keyword}`]);
+                        else setSent((list) => [...list, `${client.id}:${r.location}:${r.keyword}`]);
                       })
                     }
                     className={`${chip(true)} disabled:opacity-60`}
                   >
-                    {sent.includes(`${client.id}:${r.keyword}`) ? "Sent to group ✓" : "Ask in group"}
+                    {sent.includes(`${client.id}:${r.location}:${r.keyword}`) ? "Sent to group ✓" : "Ask in group"}
                   </button>
                 )}
               </div>

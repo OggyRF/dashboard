@@ -25,6 +25,6 @@ export async function syncRankingsAction(): Promise<ActionResult> {
   return run(async () => clearRankingsCache(), "Synced");
 }
 
-export async function askKeywordAction(clientId: string, keyword: string): Promise<ActionResult> {
-  return run((user, ip) => askAboutKeyword(user, clientId, keyword, ip), "Sent to the client's chat group");
+export async function askKeywordAction(clientId: string, keyword: string, location = ""): Promise<ActionResult> {
+  return run((user, ip) => askAboutKeyword(user, clientId, keyword, ip, new Date(), location), "Sent to the client's chat group");
 }

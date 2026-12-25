@@ -6,13 +6,37 @@ import { formatDayKey, istDateKey } from "@/lib/dates";
 import { isPreview } from "@/lib/environment";
 import { AppError, forbidden, invalid } from "@/lib/errors";
 import { GoogleError, sheetTab } from "@/lib/google/api";
-import { locationsOf, movement, parseSerpTab, parseSheetLink, type RankingGrid } from "@/lib/rankings";
+import { forLocation, locationsOf, movement, parseCsv, parseSerpTab, parseSheetLink, type RankingGrid } from "@/lib/rankings";
 import { sampleSerpTab } from "@/lib/sample-google";
 import type { SessionUser } from "@/services/auth";
 import { postMessage } from "@/services/chat";
 import { logActivity, requireClient, visibleClients } from "@/services/clients";
 import { googleAccessToken } from "@/services/google";
 import { notify } from "@/services/notifications";
+
+// A sheet shared as "Anyone with the link" is read through its CSV export,
+// which needs no Google sign-in. Null when it is not shared that way.
+async function sharedTab(id: string, gid: number) {
+  try {
+    const res = await fetch(`https://docs.google.com/spreadsheets/d/${id}/export?format=csv&gid=${gid}`, { signal: AbortSignal.timeout(15_000), cache: "no-store" });
+    return res.ok && res.headers.get("content-type")?.includes("text/csv") ? parseCsv(await res.text()) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function sheetValues(clientName: string, url: string, today: string): Promise<(string | number)[][]> {
+  const link = parseSheetLink(url);
+  if (isPreview() && (!link || url.includes("/d/sample-sheet-"))) return sampleSerpTab(clientName, today);
+  if (!link) throw invalid("Paste the SERP tab's link again.");
+  const shared = await sharedTab(link.id, link.gid);
+  if (shared) return shared;
+  // Preview holds no Google keys, so a private sheet stops here.
+  if (isPreview()) throw invalid('Share this sheet as "Anyone with the link can view" and check the tab link.');
+  const tab = await sheetTab(await googleAccessToken(), link.id, link.gid);
+  if (!tab) throw invalid("That tab is no longer in the sheet. Paste the tab's link again.");
+  return tab.values;
+}
 
 // Keyword positions come from the Google Sheet the team already keeps for each
 // client. Nothing is copied into the database: the tab is read when the page is
@@ -56,14 +80,7 @@ export async function setSheet(user: SessionUser, clientId: string, input: unkno
 async function readGrid(clientName: string, url: string, today: string): Promise<{ at: number; grid: RankingGrid }> {
   const held = cache.get(url);
   if (held && Date.now() - held.at < CACHE_MS) return held;
-  let values: (string | number)[][];
-  if (isPreview()) values = sampleSerpTab(clientName, today);
-  else {
-    const link = parseSheetLink(url)!;
-    const tab = await sheetTab(await googleAccessToken(), link.id, link.gid);
-    if (!tab) throw invalid("That tab is no longer in the sheet. Paste the tab's link again.");
-    values = tab.values;
-  }
+  const values = await sheetValues(clientName, url, today);
   const grid = parseSerpTab(values, today);
   if (!grid || !grid.dates.length) throw invalid('No SERP data was found on that tab. It needs a "Keyword" column and dated columns.');
   const entry = { at: Date.now(), grid };
@@ -123,11 +140,12 @@ export async function rankingsView(user: SessionUser, clientId: string | undefin
 }
 
 // "Ask in group": the message is written from the sheet, not from the browser.
-export async function askAboutKeyword(user: SessionUser, clientId: string, keyword: string, ip: string | null, now = new Date()) {
+export async function askAboutKeyword(user: SessionUser, clientId: string, keyword: string, ip: string | null, now = new Date(), location = "") {
   const view = await rankingsView(user, clientId, now);
   if (view.client?.id !== clientId) throw forbidden();
-  const row = view.grid?.rows.find((r) => r.keyword === keyword);
-  const last = (view.grid?.dates.length ?? 0) - 1;
+  const grid = view.grid && forLocation(view.grid, location);
+  const row = grid?.rows.find((r) => r.keyword === keyword);
+  const last = (grid?.dates.length ?? 0) - 1;
   const moved = row ? movement(row.positions[last - 1], row.positions[last]) : null;
   if (!row || moved === null || moved >= 0) throw invalid("This keyword has not dropped on the latest SERP.");
   const channelId = view.client.channelId;
@@ -135,7 +153,7 @@ export async function askAboutKeyword(user: SessionUser, clientId: string, keywo
   const shown = (i: number) => row.positions[i] || "not ranking";
   const owner = await db.client.findUnique({ where: { id: clientId }, select: { strategicOwner: { select: { id: true, name: true, role: true } } } });
   const strategist = owner?.strategicOwner?.role === "STRATEGY" && owner.strategicOwner.id !== user.id ? owner.strategicOwner : null;
-  const message = `${strategist ? `Hey ${strategist.name}` : "Hey team"}, "${row.keyword}" went from ${shown(last - 1)} to ${shown(last)} on the SERP of ${formatDayKey(view.grid!.dates[last]!)}. What is the update on this?`;
+  const message = `${strategist ? `Hey ${strategist.name}` : "Hey team"}, "${row.keyword}"${row.location ? ` (${row.location})` : ""} went from ${shown(last - 1)} to ${shown(last)} on the SERP of ${formatDayKey(grid!.dates[last]!)}. What is the update on this?`;
   const posted = await postMessage(user, channelId, message, null, now);
   await db.$transaction(async (tx) => {
     await logActivity(tx, clientId, user.id, "serp.asked", message, `/chat/${channelId}`);

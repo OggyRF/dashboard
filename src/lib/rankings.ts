@@ -4,10 +4,17 @@
 export type Cell = string | number | undefined;
 /** A position, 0 for "not ranking" (NA or -), or null when not checked. */
 export type Position = number | null;
-export type RankingRow = { keyword: string; volume: number | null; positions: Position[] };
-export type RankingGrid = { dates: string[]; rows: RankingRow[] };
+export type RankingRow = { keyword: string; volume: number | null; positions: Position[]; location?: string };
+/**
+ * A sheet can keep one column per city and date ("Mumbai 26 Oct", "Pune 26 Oct").
+ * Then `dates` are the rounds of checks, and each location has its own date for
+ * each round (null where it was not checked).
+ */
+export type RankingGrid = { dates: string[]; rows: RankingRow[]; locations?: { name: string; dates: (string | null)[] }[] };
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+// Slips seen in real headers.
+const TYPOS: Record<string, string> = { dce: "dec" };
 type Header = { month: number; day: number; year: number | null };
 
 // A date cell arrives as a day count from 30 Dec 1899; typed headers arrive as
@@ -19,7 +26,8 @@ export function headerDate(cell: Cell): Header | null {
     return { month: d.getUTCMonth(), day: d.getUTCDate(), year: d.getUTCFullYear() };
   }
   const m = /^(?:serp\s*)?(\d{1,2})\s*(?:st|nd|rd|th)?[\s\-./]*([a-z]{3,})/i.exec(String(cell ?? "").trim());
-  const month = m ? MONTHS.indexOf(m[2]!.slice(0, 3).toLowerCase()) : -1;
+  const name = m?.[2]!.slice(0, 3).toLowerCase() ?? "";
+  const month = MONTHS.indexOf(TYPOS[name] ?? name);
   const day = Number(m?.[1]);
   return month < 0 || day < 1 || day > 31 ? null : { month, day, year: null };
 }
@@ -54,19 +62,83 @@ function position(cell: Cell): Position {
   return Number.isFinite(n) && n >= 1 ? Math.round(n) : 0;
 }
 
+// "mumbai\n28 NOV" is Mumbai's column for 28 November.
+function column(cell: Cell): { date: Header; location: string } | null {
+  if (typeof cell === "string") {
+    const m = /^([a-z][a-z .&'-]*?)\s+(\d{1,2}.*)$/i.exec(cell.replace(/\s+/g, " ").trim());
+    const date = m && headerDate(m[2]!);
+    if (date && m[1]!.toLowerCase() !== "serp") return { date, location: m[1]!.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase()) };
+  }
+  const date = headerDate(cell);
+  return date ? { date, location: "" } : null;
+}
+
+type Column = { col: number; location: string; key: string };
+
+// Columns sit side by side per round: a new round starts when a city repeats.
+function byLocation(columns: Column[], names: string[], body: Cell[][], keywordCol: number, volume: (r: Cell[]) => number | null): RankingGrid {
+  const rounds: Column[][] = [];
+  for (const c of columns) {
+    const round = rounds.at(-1);
+    if (!round || round.some((o) => o.location === c.location)) rounds.push([c]);
+    else round.push(c);
+  }
+  const filled = rounds.filter((round) => round.some((c) => body.some((r) => position(r[c.col]) !== null)));
+  const dates = filled.map((round) => round.map((c) => c.key).sort().at(-1)!);
+  const locations = names.map((name) => {
+    let last = "";
+    return {
+      name,
+      dates: filled.map((round, i) => {
+        const found = round.find((c) => c.location === name);
+        if (!found || !body.some((r) => position(r[found.col]) !== null)) return null;
+        // A date typed again by mistake takes the date of its round.
+        last = found.key > last ? found.key : dates[i]!;
+        return last;
+      }),
+    };
+  });
+  const rows = body.flatMap((r) =>
+    names.map((name) => ({
+      keyword: String(r[keywordCol]).trim(),
+      location: name,
+      volume: volume(r),
+      positions: filled.map((round) => position(r[round.find((c) => c.location === name)?.col ?? -1])),
+    })),
+  );
+  return { dates, rows, locations };
+}
+
+/** One city's own checks and dates, or the whole grid. */
+export function forLocation(grid: RankingGrid, name: string): RankingGrid {
+  const location = grid.locations?.find((l) => l.name === name);
+  if (!location) return grid;
+  const at = location.dates.flatMap((d, i) => (d ? [i] : []));
+  return {
+    dates: at.map((i) => location.dates[i]!),
+    rows: grid.rows.filter((r) => r.location === name).map((r) => ({ ...r, positions: at.map((i) => r.positions[i]!) })),
+  };
+}
+
 export function parseSerpTab(values: Cell[][], today: string): RankingGrid | null {
   const text = (c: Cell) => String(c ?? "").trim().toLowerCase();
   const headerAt = values.slice(0, 15).findIndex((r) => r.some((c) => /^keywords?$/.test(text(c))));
   if (headerAt < 0) return null;
   const header = values[headerAt]!;
   const keywordCol = header.findIndex((c) => /^keywords?$/.test(text(c)));
-  const volumeCol = header.findIndex((c) => !headerDate(c) && /volume|search/.test(text(c)));
+  const volumeCol = header.findIndex((c) => !column(c) && /volume|search/.test(text(c)));
   const columns = header.flatMap((c, col) => {
-    const date = headerDate(c);
-    return date ? [{ col, date }] : [];
+    const found = column(c);
+    return found ? [{ col, ...found }] : [];
   });
   const keys = assignYears(columns.map((c) => c.date), today);
   const body = values.slice(headerAt + 1).filter((r) => text(r[keywordCol]));
+  const volume = (r: Cell[]) => {
+    const n = volumeCol < 0 ? NaN : Number(String(r[volumeCol] ?? "").replace(/,/g, "") || NaN);
+    return Number.isFinite(n) ? n : null;
+  };
+  const names = [...new Set(columns.map((c) => c.location).filter(Boolean))];
+  if (names.length > 1) return byLocation(columns.map((c, i) => ({ col: c.col, location: c.location, key: keys[i]! })), names, body, keywordCol, volume);
   // Two columns can carry the same date; the later filled cell wins. Columns
   // with nothing in them yet are left out.
   const byDate = new Map<string, number[]>();
@@ -74,14 +146,11 @@ export function parseSerpTab(values: Cell[][], today: string): RankingGrid | nul
     if (body.some((r) => position(r[c.col]) !== null)) byDate.set(keys[i]!, [...(byDate.get(keys[i]!) ?? []), c.col]);
   });
   const dates = [...byDate.keys()].sort();
-  const rows = body.map((r) => {
-    const volume = volumeCol < 0 ? NaN : Number(String(r[volumeCol] ?? "").replace(/,/g, "") || NaN);
-    return {
-      keyword: String(r[keywordCol]).trim(),
-      volume: Number.isFinite(volume) ? volume : null,
-      positions: dates.map((d) => byDate.get(d)!.reduce<Position>((found, col) => position(r[col]) ?? found, null)),
-    };
-  });
+  const rows = body.map((r) => ({
+    keyword: String(r[keywordCol]).trim(),
+    volume: volume(r),
+    positions: dates.map((d) => byDate.get(d)!.reduce<Position>((found, col) => position(r[col]) ?? found, null)),
+  }));
   return { dates, rows };
 }
 
@@ -98,7 +167,7 @@ export function summarize(grid: RankingGrid, at: number) {
   const moves = grid.rows.map((r) => movement(r.positions[at - 1], r.positions[at]) ?? 0);
   const between = (a: number, b: number) => ranked.filter((p) => p >= a && p <= b).length;
   return {
-    total: grid.rows.length,
+    total: new Set(grid.rows.map((r) => r.keyword)).size,
     top3: between(1, 3),
     top10: between(1, 10),
     improved: moves.filter((m) => m > 0).length,
@@ -115,3 +184,28 @@ export function parseSheetLink(url: string): { id: string; gid: number } | null 
 }
 
 export const locationsOf = (location: string | null) => (location ?? "").split(/\s*(?:,|\/|&|\||;|\band\b)\s*/i).filter(Boolean);
+
+/** The text of a CSV export, row by row. */
+export function parseCsv(text: string): string[][] {
+  const rows: string[][] = [[]];
+  let cell = "";
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]!;
+    if (quoted) {
+      if (c !== '"') cell += c;
+      else if (text[i + 1] === '"') cell += text[++i];
+      else quoted = false;
+    } else if (c === '"') quoted = true;
+    else if (c === ",") {
+      rows.at(-1)!.push(cell);
+      cell = "";
+    } else if (c === "\n") {
+      rows.at(-1)!.push(cell);
+      cell = "";
+      rows.push([]);
+    } else if (c !== "\r") cell += c;
+  }
+  rows.at(-1)!.push(cell);
+  return rows;
+}
