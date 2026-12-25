@@ -2,6 +2,7 @@
 
 import Link from "@/components/feedback-link";
 import { useEffect, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { Coffee, Laptop, LogIn, LogOut, NotebookPen, Play, Timer, type LucideIcon } from "lucide-react";
 import { useFeedback, FeedbackButton } from "@/components/feedback";
 import { useNowSecond } from "@/components/clock";
@@ -175,7 +176,8 @@ function WorkNoteDialog({ dayKey, initial, pending, error, onCancel, onSubmit }:
     return () => { cancelled = true; window.clearTimeout(timer); };
   }, [note,saved,dayKey,pending]);
   const short = note.trim().length < WORK_NOTE_MIN;
-  return (
+  // Drawn on <body>: inside the dark Home banner it would inherit white text and hide what is written.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="work-note-title">
       <form
         className="feedback-popup w-full max-w-lg space-y-3 rounded-2xl bg-surface p-5 shadow-xl"
@@ -206,7 +208,8 @@ function WorkNoteDialog({ dayKey, initial, pending, error, onCancel, onSubmit }:
           </div>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
