@@ -9,6 +9,7 @@ import {
   newSessionToken,
 } from "@/lib/auth/tokens";
 import { isPreview } from "@/lib/environment";
+import { previewPin } from "@/lib/preview-pin";
 import { forbidden, invalid, notFound } from "@/lib/errors";
 
 export const MAX_FAILED_LOGINS = 5;
@@ -108,23 +109,25 @@ async function startSession(user: { id: string; email: string }, input: Pick<Log
 }
 
 // ---------------------------------------------------------------------------
-// Preview site only: pick a test profile instead of typing a password.
-// Limited to made-up addresses (example.invalid can never be a real mailbox),
-// and the database client refuses to start preview mode on the live database.
+// Preview site only: pick a profile instead of typing a password. Without a
+// preview PIN this is limited to made-up addresses (example.invalid can never be
+// a real mailbox). Behind a PIN every active person can be picked, so a copy of
+// the real team can be tried. The database client refuses to start preview mode
+// on the live database.
 // ---------------------------------------------------------------------------
 
-const TEST_PROFILES = { status: "ACTIVE", email: { endsWith: "@example.invalid" } } as const;
+const profileFilter = () => (previewPin() ? ({ status: "ACTIVE" } as const) : ({ status: "ACTIVE", email: { endsWith: "@example.invalid" } } as const));
 
 export async function previewProfiles() {
   if (!isPreview()) return [];
-  const users = await db.user.findMany({ where: TEST_PROFILES, select: { id: true, name: true, role: true } });
+  const users = await db.user.findMany({ where: profileFilter(), select: { id: true, name: true, role: true } });
   const order = ["OWNER", "STRATEGY", "EXECUTION", "OFFPAGE"];
   return users.sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role) || a.name.localeCompare(b.name));
 }
 
 export async function previewLogin(userId: string, input: Pick<LoginInput, "ip" | "userAgent">, now = new Date()) {
   if (!isPreview()) throw forbidden();
-  const user = await db.user.findFirst({ where: { ...TEST_PROFILES, id: userId } });
+  const user = await db.user.findFirst({ where: { ...profileFilter(), id: userId } });
   if (!user) throw notFound("Profile");
   // Nobody types a password here, so do not stop at "choose a new password".
   if (user.mustChangePassword) await db.user.update({ where: { id: user.id }, data: { mustChangePassword: false } });

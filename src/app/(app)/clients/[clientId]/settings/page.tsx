@@ -7,6 +7,8 @@ import { DeleteButton } from "@/components/delete-button";
 import { deleteClientAction } from "@/server/actions/clients";
 import { ClientForm } from "../../client-form";
 import { TeamForm } from "./team-form";
+import { SheetForm } from "@/components/rankings/sheet-form";
+import { linkedSheet } from "@/services/rankings";
 
 export default async function ClientSettings({ params }: PageProps<"/clients/[clientId]/settings">) {
   const user = await requireUser();
@@ -53,6 +55,12 @@ export default async function ClientSettings({ params }: PageProps<"/clients/[cl
           locked={locked}
         />
       </section>
+      {can(user.role, "strategy.edit") && (
+        <section className="card lg:col-span-2">
+          <h2 className="mb-1 text-lg font-bold">Rankings sheet</h2>
+          <SheetForm clientId={client.id} current={await linkedSheet(user, client.id)} />
+        </section>
+      )}
       {can(user.role, "data.delete") && (
         <section className="card border-danger/30 lg:col-span-2">
           <h2 className="text-lg font-bold text-danger">Delete this client</h2>

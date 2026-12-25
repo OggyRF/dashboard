@@ -39,7 +39,8 @@ Next.js 16 App Router and React with TypeScript, Tailwind and Prisma 7 on Postgr
 
 ## Environments and verification
 
-- Use only synthetic data on preview. The preview app uses DASHBOARD_ENV=preview, APP_URL and APP_DOMAIN for the preview host and a dedicated non-admin preview database role. Never attach production secrets, production Google accounts, worker or cron to preview. A schema-only branch has empty migration history. Verify schema equivalence and baseline existing migrations before applying future changes there. Never reset production or copy its data to preview.
+- Preview data is synthetic unless the owner asks for a copy of live data (first asked 26 Dec 2026). A copy may only be on preview while PREVIEW_PIN is set there; never commit the PIN or any of that data.
+- The preview app uses DASHBOARD_ENV=preview, APP_URL and APP_DOMAIN for the preview host and a dedicated non-admin preview database role. Never attach production secrets, production Google accounts, worker or cron to preview. A schema-only branch has empty migration history. Verify schema equivalence and baseline existing migrations before applying future changes there. Never reset production or copy its data to preview.
 - Production secrets stay in Hostinger. Preserve DATABASE_URL, TOKEN_ENCRYPTION_KEY, Google OAuth settings, CRON_SECRET and any optional integration keys. Keep one production daily schedule at 19:30 UTC. Do not reactivate Vercel deployments or cron. Never run demo-seed against a hosted database.
 - Use a disposable local or CI PostgreSQL database for tests. Check both DATABASE_URL and TEST_DATABASE_URL before running npm test. Run lint, typecheck, tests and a production build. Review Prisma migrations separately. Prefer additive, backward-compatible migrations and require owner approval and a verified recovery point before production schema changes.
 

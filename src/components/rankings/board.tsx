@@ -1,0 +1,251 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { formatDayKey, formatMonth } from "@/lib/dates";
+import { movement, summarize, type Position } from "@/lib/rankings";
+import { askKeywordAction, syncRankingsAction } from "@/server/actions/rankings";
+import type { RankingsView } from "@/services/rankings";
+import { SheetForm } from "./sheet-form";
+
+const card = "rounded-3xl bg-[#141414] p-4 text-white sm:p-5";
+const chip = (on: boolean) => `rounded-full border px-4 py-2 text-sm ${on ? "border-brand bg-brand text-white" : "border-white/15"}`;
+const SPREAD = [["1–3", "#1f8f52"], ["4–10", "#3ddc84"], ["11–20", "#f0a53a"], ["21+", "#8a8a8a"], ["Not ranking", "#ff5a3c"]] as const;
+const show = (p: Position | undefined) => (p === null || p === undefined ? "—" : p === 0 ? "NA" : p);
+// "05 Dec" from the full date.
+const short = (day: string) => formatDayKey(day, { day: "numeric", month: "short" });
+
+function Change({ by }: { by: number | null }) {
+  if (!by) return <span className="opacity-50">—</span>;
+  return <span className={by > 0 ? "text-[#3ddc84]" : "text-[#ff5a3c]"}>{by > 0 ? `↑ ${by}` : `↓ ${-by}`}</span>;
+}
+
+function Trend({ points }: { points: { date: string; value: number }[] }) {
+  const max = Math.max(...points.map((p) => p.value)) + 2;
+  const x = (i: number) => (points.length > 1 ? 50 + (i * 560) / (points.length - 1) : 330);
+  const y = (v: number) => 10 + ((v - 1) / (max - 1)) * 135;
+  return (
+    <svg viewBox="0 0 640 180" width="100%" role="img" aria-label="Average position over the last SERP dates">
+      {[1, Math.round((max + 1) / 2), Math.round(max)].map((v, i) => (
+        <g key={i}>
+          <line x1="40" x2="620" y1={y(v)} y2={y(v)} stroke="#8884" strokeDasharray="4 4" />
+          <text x="8" y={y(v) + 4} fill="#a3a3a3" fontSize="11">{v}</text>
+        </g>
+      ))}
+      <polyline fill="none" stroke="#eb5634" strokeWidth="3" points={points.map((p, i) => `${x(i)},${y(p.value)}`).join(" ")} />
+      {points.map((p, i) => (
+        <g key={p.date}>
+          <circle cx={x(i)} cy={y(p.value)} r="4" fill="#eb5634" />
+          <text x={x(i)} y="170" textAnchor="middle" fill="#a3a3a3" fontSize="11">{short(p.date)}</text>
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+export function RankingsBoard({ view, canLink }: { view: RankingsView; canLink: boolean }) {
+  const router = useRouter();
+  const [picked, setMonth] = useState("");
+  const [filter, setFilter] = useState("All");
+  const [search, setSearch] = useState("");
+  const [note, setNote] = useState("");
+  const [sent, setSent] = useState<string[]>([]);
+  const [busy, start] = useTransition();
+  const { client, grid } = view;
+  if (!client) return <p className="card text-sm text-muted">No active clients to show yet.</p>;
+
+  const dates = grid?.dates ?? [];
+  const months = [...new Set(dates.map((d) => d.slice(0, 7)))].reverse();
+  const month = months.includes(picked) ? picked : (months[0] ?? "");
+  const cols = dates.map((d, i) => (d.startsWith(month) ? i : -1)).filter((i) => i >= 0);
+  const at = cols.at(-1) ?? 0;
+  const s = grid && summarize(grid, at);
+  const rows = grid?.rows ?? [];
+  const change = (i: number) => movement(rows[i]!.positions[at - 1], rows[i]!.positions[at]);
+  const shown = rows.filter((r, i) => {
+    if (!r.keyword.toLowerCase().includes(search.toLowerCase())) return false;
+    const by = change(i) ?? 0;
+    const now = r.positions[at];
+    return filter === "All" || (filter === "Improved" && by > 0) || (filter === "Declined" && by < 0) || (filter === "Top 3" && !!now && now <= 3);
+  });
+  const dropped = rows.map((r, i) => ({ r, by: change(i) ?? 0 })).filter((d) => d.by < 0).sort((a, b) => a.by - b.by);
+  const trend = grid
+    ? dates.slice(Math.max(0, at - 5), at + 1).flatMap((date, i) => {
+        const value = summarize(grid, Math.max(0, at - 5) + i).average;
+        return value === null ? [] : [{ date, value }];
+      })
+    : [];
+
+  const copy = () => {
+    const quote = (v: string | number) => `"${String(v).replace(/"/g, '""').replace(/^[=+\-@]/, "'$&")}"`;
+    const lines = [["Keyword", "Search volume", ...cols.map((i) => dates[i]!)], ...shown.map((r) => [r.keyword, r.volume ?? "", ...cols.map((i) => (r.positions[i] === 0 ? "NA" : (r.positions[i] ?? "")))])];
+    navigator.clipboard.writeText(lines.map((l) => l.map(quote).join(",")).join("\n")).then(
+      () => setNote("CSV copied."),
+      () => setNote("Your browser did not allow copying."),
+    );
+  };
+
+  return (
+    <div className="space-y-3">
+      <section className={card}>
+        <div className="flex flex-wrap items-end gap-4">
+          <label className="min-w-56 flex-1 text-xs text-white/60">
+            Select client
+            <select value={client.id} onChange={(e) => router.push(`/rankings?client=${e.target.value}`)} className="mt-1 block w-full rounded-full border border-white/15 bg-[#141414] px-4 py-2 text-sm text-white">
+              {view.clients.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
+          </label>
+          <div className="text-xs text-white/60">Search engine<div className="text-sm text-white">Google</div></div>
+        </div>
+        {client.locations.length > 0 && (
+          <div className="mt-3 text-xs text-white/60">
+            Location
+            <div className="mt-1 flex flex-wrap gap-2">
+              {client.locations.map((l) => (
+                <span key={l} className={chip(true)}>{l}</span>
+              ))}
+            </div>
+          </div>
+        )}
+        {months.length > 0 && (
+          <label className="mt-3 block text-xs text-white/60">
+            SERP month
+            <select value={month} onChange={(e) => setMonth(e.target.value)} className="mt-1 block rounded-full border border-white/15 bg-[#141414] px-4 py-2 text-sm text-white">
+              {months.map((m) => (
+                <option key={m} value={m}>{formatMonth(m)}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        {view.syncedAt && (
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-white/60">
+            <span>Connected to Google Sheet · Last synced {new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(view.syncedAt)}</span>
+            <button type="button" disabled={busy} onClick={() => start(async () => void (await syncRankingsAction()))} className={chip(true)}>
+              {busy ? "Syncing…" : "⟳ Sync Google Sheet"}
+            </button>
+          </div>
+        )}
+      </section>
+
+      {view.error && <p role="alert" className="card text-sm text-danger">{view.error}</p>}
+      {(!view.sheet || view.error) && (
+        <section className={card}>
+          <h2 className="font-semibold">{view.sheet ? "Change the sheet link" : "No Google Sheet linked for this client"}</h2>
+          {canLink ? <div className="mt-2"><SheetForm key={client.id} clientId={client.id} current={view.sheet} /></div> : <p className="mt-1 text-sm text-white/60">Ask an owner or strategist to link it.</p>}
+        </section>
+      )}
+
+      {grid && s && (
+        <>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {([["Total keywords", s.total, ""], ["Top 3", s.top3, ""], ["Top 10", s.top10, ""], ["Improved", s.improved, "text-[#3ddc84]"], ["Declined", s.declined, "text-[#ff5a3c]"], ["Average position", s.average?.toFixed(1) ?? "—", ""]] as const).map(([label, value, tone]) => (
+              <div key={label} className={label === "Top 3" ? `${card} !bg-brand` : card}>
+                <div className="text-xs opacity-70">{label}</div>
+                <div className={`mt-2 text-4xl font-bold ${tone}`}>{value}</div>
+              </div>
+            ))}
+          </div>
+
+          <section className={card}>
+            <h2 className="font-semibold">Ranking distribution</h2>
+            <p className="text-xs text-white/60">Keywords by Google position on {formatDayKey(dates[at]!)}</p>
+            <div className="mt-3 flex h-5 overflow-hidden rounded-full bg-white/10">
+              {SPREAD.map(([label, color], i) => (
+                <div key={label} style={{ flex: s.spread[i], background: color }} />
+              ))}
+            </div>
+            <div className="mt-2 flex flex-wrap gap-x-4 text-xs text-white/60">
+              {SPREAD.map(([label, color], i) => (
+                <span key={label}><span className="mr-1 inline-block size-2 rounded-full" style={{ background: color }} />{label} · {s.spread[i]}</span>
+              ))}
+            </div>
+            {trend.length > 0 && (
+              <>
+                <h2 className="mt-5 font-semibold">Average position trend</h2>
+                <p className="text-xs text-white/60">Last {trend.length} SERP dates · higher on the chart is better</p>
+                <Trend points={trend} />
+              </>
+            )}
+          </section>
+
+          <section className={card}>
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="font-semibold">Keyword rankings</h2>
+                <p className="text-xs text-white/60">{rows.length} keywords · {formatMonth(month)}</p>
+              </div>
+              <button type="button" onClick={copy} className={chip(false)}>Copy CSV</button>
+            </div>
+            <input value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search keywords" placeholder="Search keywords…" className="mt-3 w-full rounded-full border border-white/15 bg-transparent px-4 py-2 text-sm" />
+            <div className="mt-2 flex flex-wrap gap-2">
+              {["All", "Improved", "Declined", "Top 3"].map((f) => (
+                <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)} className={chip(filter === f)}>{f}</button>
+              ))}
+            </div>
+            <div className="mt-2 overflow-x-auto">
+              <table className="w-full text-right text-sm [&_td]:border-b [&_td]:border-white/10 [&_td]:px-2 [&_td]:py-3 [&_th]:px-2 [&_th]:py-2 [&_th]:text-xs [&_th]:font-medium [&_th]:text-white/50">
+                <thead>
+                  <tr>
+                    <th className="text-left">Keyword</th>
+                    <th>Search volume</th>
+                    {cols.map((i) => <th key={dates[i]} className="whitespace-nowrap">{short(dates[i]!)}</th>)}
+                    <th>Change</th>
+                    <th>Best</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map((r) => {
+                    const ranked = cols.map((i) => r.positions[i]).filter((p): p is number => !!p);
+                    return (
+                      <tr key={rows.indexOf(r)}>
+                        <td className="min-w-40 text-left">{r.keyword}</td>
+                        <td className="text-white/60">{r.volume?.toLocaleString("en-IN") ?? "—"}</td>
+                        {cols.map((i) => <td key={i} className={i === at ? "font-semibold" : "text-white/60"}>{show(r.positions[i])}</td>)}
+                        <td className="whitespace-nowrap"><Change by={change(rows.indexOf(r))} /></td>
+                        <td>{ranked.length ? Math.min(...ranked) : "—"}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <p role="status" className="mt-2 text-xs text-white/60">{note || "Change compares the latest SERP of the month with the one before it. Best is the best position in the month."}</p>
+          </section>
+
+          <section className={card}>
+            <h2 className="font-semibold">⚠ Needs attention</h2>
+            {dropped.length === 0 && <p className="mt-1 text-sm text-white/60">No keywords dropped on this SERP.</p>}
+            {dropped.map(({ r, by }) => (
+              <div key={rows.indexOf(r)} className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  {r.keyword}
+                  <div className="text-xs text-white/60">Position {show(r.positions[at - 1])} → {show(r.positions[at])}</div>
+                </div>
+                <Change by={by} />
+                {/* The group is only asked about the newest SERP. */}
+                {at === dates.length - 1 && client.channelId && (
+                  <button
+                    type="button"
+                    disabled={busy || sent.includes(`${client.id}:${r.keyword}`)}
+                    onClick={() =>
+                      start(async () => {
+                        const result = await askKeywordAction(client.id, r.keyword);
+                        if (result?.error) setNote(result.error);
+                        else setSent((list) => [...list, `${client.id}:${r.keyword}`]);
+                      })
+                    }
+                    className={`${chip(true)} disabled:opacity-60`}
+                  >
+                    {sent.includes(`${client.id}:${r.keyword}`) ? "Sent to group ✓" : "Ask in group"}
+                  </button>
+                )}
+              </div>
+            ))}
+          </section>
+        </>
+      )}
+    </div>
+  );
+}

@@ -3,6 +3,7 @@
 
 export const GSC_SCOPE = "https://www.googleapis.com/auth/webmasters.readonly";
 export const GA4_SCOPE = "https://www.googleapis.com/auth/analytics.readonly";
+export const SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets.readonly";
 const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const GSC_BASE = "https://www.googleapis.com/webmasters/v3";
@@ -35,7 +36,7 @@ export function consentUrl(redirectUri: string, state: string): string {
     client_id: clientCredentials().id,
     redirect_uri: redirectUri,
     response_type: "code",
-    scope: `openid email ${GSC_SCOPE} ${GA4_SCOPE}`,
+    scope: `openid email ${GSC_SCOPE} ${GA4_SCOPE} ${SHEETS_SCOPE}`,
     access_type: "offline",
     // Always ask, so Google returns a refresh token on every connect.
     prompt: "consent",
@@ -189,4 +190,17 @@ export async function ga4BatchReports(token: string, property: string, requests:
     body: JSON.stringify({ requests }),
   })) as { reports?: Ga4Report[] };
   return body.reports ?? [];
+}
+
+const SHEETS_BASE = "https://sheets.googleapis.com/v4/spreadsheets";
+
+// Every cell of one tab, found by the gid in its link. Dates stay as day counts.
+export async function sheetTab(token: string, id: string, gid: number): Promise<{ title: string; values: (string | number)[][] } | null> {
+  const headers = { authorization: `Bearer ${token}` };
+  const meta = (await call(`${SHEETS_BASE}/${id}?fields=sheets.properties(sheetId,title)`, { headers })) as { sheets?: { properties: { sheetId: number; title: string } }[] };
+  const title = meta.sheets?.find((s) => s.properties.sheetId === gid)?.properties.title;
+  if (title === undefined) return null;
+  const range = encodeURIComponent(`'${title.replace(/'/g, "''")}'`);
+  const body = (await call(`${SHEETS_BASE}/${id}/values/${range}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`, { headers })) as { values?: (string | number)[][] };
+  return { title, values: body.values ?? [] };
 }
