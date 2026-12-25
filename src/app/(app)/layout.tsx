@@ -7,6 +7,8 @@ import { PresenceHeartbeat } from "@/components/presence";
 import { Clock } from "@/components/clock";
 import { Logo } from "@/components/logo";
 import { NotificationBell } from "@/components/notification-bell";
+import { AnimationSwitch } from "@/components/home/prefs";
+import { ScenePlayer } from "@/components/home/scene-player";
 import { Sidebar } from "@/components/sidebar";
 import { requireUser } from "@/lib/auth/current-user";
 import { ROLE_LABELS, can } from "@/lib/auth/permissions";
@@ -43,6 +45,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         <div className="flex-1 overflow-y-auto">
           <Sidebar items={items} badges={badges} />
         </div>
+        <AnimationSwitch />
         <div className="m-3 flex items-center gap-3 rounded-2xl bg-white/6 p-3">
           <Link href="/profile" title="My profile" className="flex min-w-0 flex-1 items-center gap-3 rounded-xl transition hover:opacity-85">
             <Avatar person={user} />
@@ -91,6 +94,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           </div>
         </header>
         <main className="flex-1 p-6 lg:p-8">{children}</main>
+        <ScenePlayer name={user.name.split(" ")[0]!} />
       </div>
     </div>
   );

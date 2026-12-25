@@ -5,6 +5,9 @@ import type { Role } from "@/generated/prisma/enums";
 export const PERMISSIONS = {
   "dashboard.view": ["OWNER", "STRATEGY", "EXECUTION", "OFFPAGE"],
   // Owners do not track their own attendance (Aarif, 5 Oct 2026); they see the team's.
+  // Home page client boxes (Aarif, 25 Dec 2026): off-page staff see the numbers
+  // too. Which clients is still decided by assignment.
+  "home.clientNumbers": ["OWNER", "STRATEGY", "EXECUTION", "OFFPAGE"],
   "attendance.own": ["STRATEGY", "EXECUTION", "OFFPAGE"],
   "attendance.viewAll": ["OWNER"],
   "attendance.teamRead": ["OWNER", "STRATEGY"],

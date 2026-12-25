@@ -9,6 +9,7 @@ import { useIsDesktop } from "@/components/presence";
 import { IDLE_STOP_MINUTES } from "@/lib/attendance/presence";
 import { BREAK_ALLOWANCE_MINUTES, STATE_LABELS, type EventType } from "@/lib/attendance/compute";
 import type { TodayView } from "@/services/attendance";
+import { playScene } from "@/components/home/scene-player";
 import { pressAttendanceButton, loadTodayReportAction, saveReportDraftAction } from "@/server/actions/attendance";
 
 const BUTTONS: Record<EventType, { label: string; style: string; icon: LucideIcon }> = {
@@ -29,7 +30,7 @@ const ALLOWANCE_SECONDS = BREAK_ALLOWANCE_MINUTES * 60;
 
 // Attendance buttons and live timers. Times come from the server; the browser
 // only counts on from the server's last answer, second by second.
-export function AttendanceControl({ initial, size = "compact" }: { initial: TodayView; size?: "compact" | "large" }) {
+export function AttendanceControl({ initial, size = "compact" }: { initial: TodayView; size?: "compact" | "large" | "banner" }) {
   const notify = useFeedback();
   const [activeAction,setActiveAction] = useState<EventType|null>(null);
   const [today, setToday] = useState(initial);
@@ -66,6 +67,7 @@ export function AttendanceControl({ initial, size = "compact" }: { initial: Toda
       const result = await pressAttendanceButton(type, note);
       if (result.error) {setError(result.error);notify(result.error,true);}
       if (result.today) {
+        if (!result.error) playScene(({LOGIN:"login",BREAK_START:"break",BREAK_END:null,LOGOUT:"logout"} as const)[type], result.today.summary.breakSeconds);
         setToday(result.today);
         notify(({LOGIN:"Attendance started",BREAK_START:"Break started",BREAK_END:"Work resumed",LOGOUT:"Attendance ended and work report saved"})[type]);
         setAskNote(false);
@@ -126,6 +128,30 @@ export function AttendanceControl({ initial, size = "compact" }: { initial: Toda
           </span>
         )}
         {error && !askNote && <span role="alert" className="text-sm text-danger">{error}</span>}
+        {noteDialog}
+      </div>
+    );
+  }
+
+  if (size === "banner") {
+    return (
+      <div className="space-y-4">
+        <div className="flex flex-wrap gap-x-12 gap-y-3">
+          <div>
+            <div className="hd-mut text-sm">Work time today</div>
+            <div className="text-4xl font-bold tabular-nums sm:text-5xl">{hms(worked)}</div>
+          </div>
+          <div>
+            <div className="hd-mut text-sm">{breakLeft < 0 ? "Break over by" : "Break left"}</div>
+            <div className={`text-4xl font-bold tabular-nums sm:text-5xl ${breakLeft < 0 ? "text-danger" : ""}`}>{ms(Math.abs(breakLeft))}</div>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          {buttons}
+          {desktop === false && <span className="hd-mut text-sm">Use your laptop to clock in</span>}
+          {reportLink}
+        </div>
+        {error && !askNote && <p role="alert" className="text-sm text-danger">{error}</p>}
         {noteDialog}
       </div>
     );

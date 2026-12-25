@@ -44,7 +44,9 @@ function googleRows(c: Sample, sourceId: string, today: string) {
   // Search Console runs about two days behind.
   const end = addDays(today, -2);
   for (let day = `${shiftMonth(today.slice(0, 7), -(MONTHS - 1))}-01`; day <= end; day = addDays(day, 1)) {
-    const clicks = Math.round(sampleOrganicSessions(c.ga4, day) * 0.9);
+    // One sample client falls in the last 30 days, so the dip alerts can be tried.
+    const fall = c.name === "Sample Institute" && day > addDays(end, -30) ? 0.65 : 1;
+    const clicks = Math.round(sampleOrganicSessions(c.ga4, day) * 0.9 * fall);
     const impressions = Math.round(clicks * (32 + hash(`${c.ga4}|i|${day}`) * 12));
     daily.push({ dataSourceId: sourceId, date: dateFromKey(day), clicks, impressions, position: 9 + hash(`${c.ga4}|p|${day}`) * 3 });
     const m = byMonth.get(day.slice(0, 7)) ?? { clicks: 0, impressions: 0 };
