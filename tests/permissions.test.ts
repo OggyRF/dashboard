@@ -35,6 +35,7 @@ const EXPECTED: Record<Permission, Role[]> = {
   "data.delete": ["OWNER"],
   "strategy.edit": ["OWNER", "STRATEGY"],
   "strategy.view": ["OWNER", "STRATEGY", "EXECUTION"],
+  "rankings.view": ["OWNER", "STRATEGY", "EXECUTION", "OFFPAGE"],
   "tasks.manage": ["OWNER", "STRATEGY", "EXECUTION"],
   "tasks.qa": ["OWNER", "STRATEGY", "EXECUTION"],
   "seoRecords.edit": ["OWNER", "STRATEGY", "EXECUTION"],

@@ -3,8 +3,8 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { formatDayKey, formatMonth } from "@/lib/dates";
-import { forLocation, movement, summarize, type Position } from "@/lib/rankings";
-import { askKeywordAction, syncRankingsAction } from "@/server/actions/rankings";
+import { forLocation, movement, summarize, type KeywordAction, type Position } from "@/lib/rankings";
+import { keywordAction, syncRankingsAction } from "@/server/actions/rankings";
 import type { RankingsView } from "@/services/rankings";
 import { SheetForm } from "./sheet-form";
 
@@ -52,6 +52,9 @@ export function RankingsBoard({ view, canLink }: { view: RankingsView; canLink: 
   const [search, setSearch] = useState("");
   const [note, setNote] = useState("");
   const [sent, setSent] = useState<string[]>([]);
+  // The keyword and action waiting for a note.
+  const [asking, setAsking] = useState<{ key: string; kind: KeywordAction } | null>(null);
+  const [words, setWords] = useState("");
   const [busy, start] = useTransition();
   const [place, setPlace] = useState("");
   const { client } = view;
@@ -84,6 +87,24 @@ export function RankingsBoard({ view, canLink }: { view: RankingsView; canLink: 
         return value === null ? [] : [{ date, value }];
       })
     : [];
+
+  const labels: Record<KeywordAction, string> = {
+    ask: `Ask ${view.strategist}`,
+    working: "Working on it",
+    poa: "Add to POA",
+    ping: `Ping ${view.strategist}`,
+    discuss: `Discuss with ${view.strategist}`,
+    pingManager: `Ping ${view.manager}`,
+    group: "Ask in group",
+  };
+  const send = (key: string, keyword: string, place: string, kind: KeywordAction, note = "") =>
+    start(async () => {
+      const result = await keywordAction(client.id, { keyword, location: place, kind, note });
+      if (result?.error) return setNote(result.error);
+      setSent((list) => [...list, `${key}:${kind}`]);
+      setAsking(null);
+      setWords("");
+    });
 
   const copy = () => {
     const quote = (v: string | number) => `"${String(v).replace(/"/g, '""').replace(/^[=+\-@]/, "'$&")}"`;
@@ -239,32 +260,53 @@ export function RankingsBoard({ view, canLink }: { view: RankingsView; canLink: 
           <section className={card}>
             <h2 className="font-semibold">⚠ Needs attention</h2>
             {dropped.length === 0 && <p className="mt-1 text-sm text-white/60">No keywords dropped on this SERP.</p>}
-            {dropped.map(({ r, by }) => (
-              <div key={rows.indexOf(r)} className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  {r.keyword}{everywhere && ` · ${r.location}`}
-                  <div className="text-xs text-white/60">Position {show(r.positions[at - 1])} → {show(r.positions[at])}</div>
+            {note && <p role="status" className="mt-1 text-sm text-[#ff5a3c]">{note}</p>}
+            {dropped.map(({ r, by }) => {
+              const key = `${client.id}:${r.location ?? ""}:${r.keyword}`;
+              const place = r.location ?? "";
+              const marks = view.marks.filter((m) => m.date === (location ? dates[at] : (view.grid!.locations?.find((l) => l.name === place)?.dates[at] ?? dates[at])) && m.location === place && m.keyword === r.keyword);
+              return (
+                <div key={rows.indexOf(r)} className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    {r.keyword}{everywhere && ` · ${place}`}
+                    <div className="text-xs text-white/60">Position {show(r.positions[at - 1])} → {show(r.positions[at])}</div>
+                    {marks.map((m, i) => (
+                      <div key={i} className="text-xs text-[#3ddc84]">{m.kind === "poa" ? "Added to POA" : "Being worked on"} · {m.by}</div>
+                    ))}
+                  </div>
+                  <Change by={by} from={r.positions[at - 1]} to={r.positions[at]} />
+                  {/* Actions are only for the newest SERP. */}
+                  {at === dates.length - 1 && client.channelId && (
+                    <div className="flex flex-wrap gap-2">
+                      {view.actions.map((kind) => (
+                        <button
+                          key={kind}
+                          type="button"
+                          disabled={busy || sent.includes(`${key}:${kind}`)}
+                          onClick={() => (kind === "ask" || kind === "group" || kind === "poa" ? send(key, r.keyword, place, kind) : setAsking({ key, kind }))}
+                          className={`${chip(kind !== "poa")} disabled:opacity-60`}
+                        >
+                          {sent.includes(`${key}:${kind}`) ? `${labels[kind]} ✓` : labels[kind]}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {asking?.key === key && (
+                    <form
+                      className="flex w-full flex-wrap gap-2"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        send(key, r.keyword, place, asking.kind, words);
+                      }}
+                    >
+                      <input value={words} onChange={(e) => setWords(e.target.value)} autoFocus aria-label="Note" placeholder={asking.kind === "working" ? "What are you doing about it?" : "Add a note (optional)"} className="min-w-52 flex-1 rounded-full border border-white/15 bg-transparent px-4 py-2 text-sm" />
+                      <button type="submit" disabled={busy} className={chip(true)}>Send to group</button>
+                      <button type="button" onClick={() => setAsking(null)} className={chip(false)}>Cancel</button>
+                    </form>
+                  )}
                 </div>
-                <Change by={by} from={r.positions[at - 1]} to={r.positions[at]} />
-                {/* The group is only asked about the newest SERP. */}
-                {at === dates.length - 1 && client.channelId && (
-                  <button
-                    type="button"
-                    disabled={busy || sent.includes(`${client.id}:${r.location}:${r.keyword}`)}
-                    onClick={() =>
-                      start(async () => {
-                        const result = await askKeywordAction(client.id, r.keyword, r.location);
-                        if (result?.error) setNote(result.error);
-                        else setSent((list) => [...list, `${client.id}:${r.location}:${r.keyword}`]);
-                      })
-                    }
-                    className={`${chip(true)} disabled:opacity-60`}
-                  >
-                    {sent.includes(`${client.id}:${r.location}:${r.keyword}`) ? "Sent to group ✓" : "Ask in group"}
-                  </button>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </section>
         </>
       )}

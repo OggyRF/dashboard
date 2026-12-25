@@ -4,7 +4,7 @@ import { can } from "@/lib/auth/permissions";
 import { rankingsView } from "@/services/rankings";
 
 export default async function RankingsPage({ searchParams }: PageProps<"/rankings">) {
-  const user = await requirePermission("strategy.view");
+  const user = await requirePermission("rankings.view");
   const { client } = await searchParams;
   const view = await rankingsView(user, typeof client === "string" ? client : undefined);
   return (

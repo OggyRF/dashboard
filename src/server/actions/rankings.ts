@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requestMeta, requireUser } from "@/lib/auth/current-user";
-import { askAboutKeyword, clearRankingsCache, setSheet } from "@/services/rankings";
+import { actOnKeyword, clearRankingsCache, setSheet } from "@/services/rankings";
 import { errorMessage, type ActionResult } from "./helpers";
 
 async function run(work: (user: Awaited<ReturnType<typeof requireUser>>, ip: string | null) => Promise<unknown>, ok: string): Promise<ActionResult> {
@@ -25,6 +25,6 @@ export async function syncRankingsAction(): Promise<ActionResult> {
   return run(async () => clearRankingsCache(), "Synced");
 }
 
-export async function askKeywordAction(clientId: string, keyword: string, location = ""): Promise<ActionResult> {
-  return run((user, ip) => askAboutKeyword(user, clientId, keyword, ip, new Date(), location), "Sent to the client's chat group");
+export async function keywordAction(clientId: string, input: { keyword: string; location: string; kind: string; note: string }): Promise<ActionResult> {
+  return run((user, ip) => actOnKeyword(user, clientId, input, ip), "Sent to the client's chat group");
 }

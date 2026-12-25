@@ -34,6 +34,8 @@ export const PERMISSIONS = {
   "google.syncNow": ["OWNER", "STRATEGY", "EXECUTION"],
   "strategy.edit": ["OWNER", "STRATEGY"],
   "strategy.view": ["OWNER", "STRATEGY", "EXECUTION"],
+  // Off-page staff read the rankings of the clients they are assigned to.
+  "rankings.view": ["OWNER", "STRATEGY", "EXECUTION", "OFFPAGE"],
   "tasks.manage": ["OWNER", "STRATEGY", "EXECUTION"],
   "tasks.qa": ["OWNER", "STRATEGY", "EXECUTION"],
   "seoRecords.edit": ["OWNER", "STRATEGY", "EXECUTION"],

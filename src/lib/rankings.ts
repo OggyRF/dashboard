@@ -209,3 +209,22 @@ export function parseCsv(text: string): string[][] {
   rows.at(-1)!.push(cell);
   return rows;
 }
+
+export type KeywordAction = "ask" | "working" | "poa" | "ping" | "discuss" | "pingManager" | "group";
+
+/** What a person may do about a dropped keyword, by role and assignment. */
+export function keywordActions(user: { id: string; role: "OWNER" | "STRATEGY" | "EXECUTION" | "OFFPAGE" }, strategistId: string | null, managerId: string | null): KeywordAction[] {
+  switch (user.role) {
+    case "OWNER":
+      return strategistId ? ["ask"] : ["group"];
+    case "STRATEGY":
+      return !strategistId || strategistId === user.id ? ["working", "poa"] : ["ping"];
+    case "EXECUTION":
+      return strategistId ? ["discuss"] : ["group"];
+    case "OFFPAGE":
+      return managerId && managerId !== user.id ? ["pingManager"] : ["group"];
+  }
+}
+
+/** A note on a keyword's drop, shown to everyone who opens that SERP. */
+export type KeywordMark = { date: string; location: string; keyword: string; kind: "working" | "poa"; by: string };

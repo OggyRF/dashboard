@@ -6,7 +6,7 @@ import { formatDayKey, istDateKey } from "@/lib/dates";
 import { isPreview } from "@/lib/environment";
 import { AppError, forbidden, invalid } from "@/lib/errors";
 import { GoogleError, sheetTab } from "@/lib/google/api";
-import { forLocation, locationsOf, movement, parseCsv, parseSerpTab, parseSheetLink, type RankingGrid } from "@/lib/rankings";
+import { forLocation, keywordActions, locationsOf, movement, parseCsv, parseSerpTab, parseSheetLink, type KeywordAction, type KeywordMark, type RankingGrid } from "@/lib/rankings";
 import { sampleSerpTab } from "@/lib/sample-google";
 import type { SessionUser } from "@/services/auth";
 import { postMessage } from "@/services/chat";
@@ -103,9 +103,44 @@ function problem(e: unknown): string {
   return "The sheet could not be read. Try Sync again in a minute.";
 }
 
+const MARK_EVENTS = { working: "serp.working", poa: "serp.poa" } as const;
+
+// The keyword, date and city travel in the timeline entry's link.
+const markLink = (channelId: string, m: { date: string; location: string; keyword: string }) =>
+  `/chat/${channelId}#serp=${Buffer.from(JSON.stringify([m.date, m.location, m.keyword])).toString("base64url")}`;
+
+async function marksOf(clientId: string): Promise<KeywordMark[]> {
+  const events = await db.activityEvent.findMany({
+    where: { clientId, type: { in: Object.values(MARK_EVENTS) } },
+    orderBy: { createdAt: "asc" },
+    select: { type: true, link: true, actor: { select: { name: true } } },
+  });
+  return events.flatMap((e) => {
+    const raw = e.link?.split("#serp=")[1];
+    if (!raw) return [];
+    const [date, location, keyword] = JSON.parse(Buffer.from(raw, "base64url").toString()) as [string, string, string];
+    return [{ date, location, keyword, kind: e.type === MARK_EVENTS.poa ? ("poa" as const) : ("working" as const), by: e.actor?.name ?? "" }];
+  });
+}
+
+// Only an assigned, active strategy member or project manager is addressed.
+async function peopleOf(clientId: string) {
+  const person = { select: { id: true, name: true, role: true, status: true } } as const;
+  const c = await db.client.findUnique({ where: { id: clientId }, select: { strategicOwner: person, executionOwner: person, assignments: { select: { user: person } } } });
+  // Same as Home: the listed strategist, else any assigned strategy member.
+  const strategist = [c?.strategicOwner, ...(c?.assignments.map((a) => a.user) ?? [])].find((p) => p?.role === "STRATEGY" && p.status === "ACTIVE");
+  const only = (p: { id: string; name: string; role: string; status: string } | null | undefined, role: string) =>
+    p && p.role === role && p.status === "ACTIVE" ? { id: p.id, name: p.name.split(" ")[0]! } : null;
+  return { strategist: only(strategist, "STRATEGY"), manager: only(c?.executionOwner, "EXECUTION") };
+}
+
 export type RankingsView = {
   clients: { id: string; name: string }[];
   client: { id: string; name: string; locations: string[]; channelId: string | null } | null;
+  actions: KeywordAction[];
+  strategist: string | null;
+  manager: string | null;
+  marks: KeywordMark[];
   sheet: string;
   grid: RankingGrid | null;
   syncedAt: number | null;
@@ -113,7 +148,7 @@ export type RankingsView = {
 };
 
 export async function rankingsView(user: SessionUser, clientId: string | undefined, now = new Date()): Promise<RankingsView> {
-  if (!can(user.role, "strategy.view")) throw forbidden();
+  if (!can(user.role, "rankings.view")) throw forbidden();
   const clients = await db.client.findMany({
     where: { AND: [visibleClients(user), { status: "ACTIVE" }] },
     orderBy: { name: "asc" },
@@ -122,42 +157,75 @@ export async function rankingsView(user: SessionUser, clientId: string | undefin
   const links = await sheetLinks(clients.map((c) => c.id));
   // Open on the chosen client, else the first one that has a sheet.
   const chosen = clients.find((c) => c.id === clientId) ?? clients.find((c) => links.get(c.id)) ?? clients[0];
+  const { strategist, manager } = chosen ? await peopleOf(chosen.id) : { strategist: null, manager: null };
+  const link = (chosen && links.get(chosen.id)) || "";
   const view: RankingsView = {
     clients: clients.map(({ id, name }) => ({ id, name })),
     client: chosen ? { id: chosen.id, name: chosen.name, locations: locationsOf(chosen.location), channelId: chosen.channel?.id ?? null } : null,
-    sheet: (chosen && links.get(chosen.id)) || "",
+    // Sheets may be open to anyone with the link, so only editors get it.
+    sheet: link && !can(user.role, "strategy.edit") ? "linked" : link,
+    actions: keywordActions(user, strategist?.id ?? null, manager?.id ?? null),
+    strategist: strategist?.name ?? null,
+    manager: manager?.name ?? null,
+    marks: chosen ? await marksOf(chosen.id) : [],
     grid: null,
     syncedAt: null,
     error: null,
   };
   if (!chosen || !view.sheet) return view;
   try {
-    const { at, grid } = await readGrid(chosen.name, view.sheet, istDateKey(now));
+    const { at, grid } = await readGrid(chosen.name, link, istDateKey(now));
     return { ...view, grid, syncedAt: at };
   } catch (e) {
     return { ...view, error: problem(e) };
   }
 }
 
-// "Ask in group": the message is written from the sheet, not from the browser.
-export async function askAboutKeyword(user: SessionUser, clientId: string, keyword: string, ip: string | null, now = new Date(), location = "") {
+const actionSchema = z.object({
+  keyword: z.string().min(1).max(300),
+  location: z.string().max(100).default(""),
+  kind: z.enum(["ask", "working", "poa", "ping", "discuss", "pingManager", "group"]),
+  note: z.string().trim().max(500).default(""),
+});
+
+// Every action posts to the client's chat group. The message is written from
+// the sheet, not from the browser.
+export async function actOnKeyword(user: SessionUser, clientId: string, input: unknown, ip: string | null, now = new Date()) {
+  const data = actionSchema.parse(input);
   const view = await rankingsView(user, clientId, now);
-  if (view.client?.id !== clientId) throw forbidden();
-  const grid = view.grid && forLocation(view.grid, location);
-  const row = grid?.rows.find((r) => r.keyword === keyword);
+  if (view.client?.id !== clientId || !view.actions.includes(data.kind)) throw forbidden();
+  const grid = view.grid && forLocation(view.grid, data.location);
+  const row = grid?.rows.find((r) => r.keyword === data.keyword);
   const last = (grid?.dates.length ?? 0) - 1;
   const moved = row ? movement(row.positions[last - 1], row.positions[last]) : null;
   if (!row || moved === null || moved >= 0) throw invalid("This keyword has not dropped on the latest SERP.");
   const channelId = view.client.channelId;
   if (!channelId) throw invalid("This client has no chat group yet.");
+  if (data.kind === "working" && data.note.length < 3) throw invalid("Write a short note on what is being done.");
+
   const shown = (i: number) => row.positions[i] || "not ranking";
-  const owner = await db.client.findUnique({ where: { id: clientId }, select: { strategicOwner: { select: { id: true, name: true, role: true } } } });
-  const strategist = owner?.strategicOwner?.role === "STRATEGY" && owner.strategicOwner.id !== user.id ? owner.strategicOwner : null;
-  const message = `${strategist ? `Hey ${strategist.name}` : "Hey team"}, "${row.keyword}"${row.location ? ` (${row.location})` : ""} went from ${shown(last - 1)} to ${shown(last)} on the SERP of ${formatDayKey(grid!.dates[last]!)}. What is the update on this?`;
+  const what = `"${row.keyword}"${row.location ? ` (${row.location})` : ""} went from ${shown(last - 1)} to ${shown(last)} on the SERP of ${formatDayKey(grid!.dates[last]!)}`;
+  const { strategist, manager } = await peopleOf(clientId);
+  const note = data.note ? ` ${data.note}` : "";
+  const me = user.name.split(" ")[0]!;
+  const client = view.client.name;
+  // Who is notified, and the message everyone in the group reads.
+  const [to, message, title] = {
+    ask: [strategist, `Hey ${strategist?.name}, ${what}. What is the update on this?`, `${me} asked you about a ${client} keyword`],
+    ping: [strategist, `${me} pinged ${strategist?.name}: ${what}.${note}`, `${me} pinged you about a ${client} keyword`],
+    discuss: [strategist, `Hey ${strategist?.name}, ${what}. Can we discuss this?${note}`, `${me} wants to discuss a ${client} keyword with you`],
+    pingManager: [manager, `${me} pinged ${manager?.name}: ${what}.${note}`, `${me} pinged you about a ${client} keyword`],
+    group: [null, `Hey team, ${what}. What is the update on this?${note}`, ""],
+    working: [null, `Working on it: ${what}. ${data.note}`, ""],
+    poa: [null, `Added to POA: ${what}.${note}`, ""],
+  }[data.kind] as [{ id: string } | null, string, string];
+
   const posted = await postMessage(user, channelId, message, null, now);
+  const mark = data.kind === "working" || data.kind === "poa" ? MARK_EVENTS[data.kind] : null;
+  const where = { date: grid!.dates[last]!, location: row.location ?? "", keyword: row.keyword };
   await db.$transaction(async (tx) => {
-    await logActivity(tx, clientId, user.id, "serp.asked", message, `/chat/${channelId}`);
-    await writeAudit(tx, { actorId: user.id, action: "rankings.ask", entityType: "Client", entityId: clientId, after: { messageId: posted.id }, ip });
-    if (strategist) await notify(tx, [strategist.id], `${user.name} asked you about a ${view.client!.name} keyword`, `/chat/${channelId}`);
+    await logActivity(tx, clientId, user.id, mark ?? "serp.asked", message, mark ? markLink(channelId, where) : `/chat/${channelId}`);
+    await writeAudit(tx, { actorId: user.id, action: `rankings.${data.kind}`, entityType: "Client", entityId: clientId, after: { messageId: posted.id }, ip });
+    if (to) await notify(tx, [to.id], title, `/chat/${channelId}`);
   });
 }
