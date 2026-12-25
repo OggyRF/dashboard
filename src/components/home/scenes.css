@@ -1,0 +1,49 @@
+/* Log in, log out and break scenes. */
+.hd-anim .abs{position:absolute}
+.hd-anim .wake{background:linear-gradient(115deg,#ffffff00 30%,#ffffffb3 45%,#ffffff00 60%),radial-gradient(circle 300px at 92% 6%,#eb563466,#eb563400 100%),radial-gradient(circle 420px at 2% 34%,#ff9a6c59,#ff9a6c00 100%),radial-gradient(circle 380px at 78% 62%,#ffc4a870,#ffc4a800 100%),radial-gradient(circle 340px at 22% 92%,#eb563440,#eb563400 100%),#f6f3f1!important}
+.hd-anim .cam,.hd-anim .lid{will-change:transform}
+.hd-anim .rev .cam{animation:hd-cam 2.6s .6s cubic-bezier(.55,.05,.25,1) reverse both!important}
+.hd-anim .rev .lid{animation:hd-lid 2.6s .6s cubic-bezier(.5,0,.2,1) reverse both!important}
+.hd-anim .rev .wake{animation:hd-wake 2.6s .6s reverse both!important}
+.hd-anim .rev .light{animation:hd-light 2.6s .6s reverse both!important}
+.hd-anim .rev .dk{animation:hd-dark 2.6s .6s reverse both!important}
+.hd-anim .rev .zm{animation:hd-into .7s cubic-bezier(.4,0,.3,1) reverse both!important}
+.hd-anim .p3{transform-style:preserve-3d}
+.hd-anim .cam{animation:hd-cam 3.6s cubic-bezier(.55,.05,.25,1) both}
+.hd-anim .lid{transform-origin:50% 100%;animation:hd-lid 3.6s cubic-bezier(.5,0,.2,1) both}
+.hd-anim .wake{animation:hd-wake 3.6s both}
+.hd-anim .light{animation:hd-light 3.6s both}
+.hd-anim .face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:18px}
+.hd-anim .kb{display:grid;grid-template-columns:repeat(14,1fr);gap:5px}
+.hd-anim .kb i{height:27px;border-radius:5px;background:linear-gradient(#262626,#111);box-shadow:0 1px 0 #fff6 }
+.hd-anim .pour{animation:hd-pourline 2s both}
+.hd-anim .rise{animation:hd-rise 2s ease-in-out both}
+.hd-anim .st{opacity:0;animation:hd-steam 2.2s ease-in-out infinite}
+.hd-anim .phase1{animation:hd-out 2.4s both}
+.hd-anim .phase2{animation:hd-fade .4s 2.2s both}
+.hd-anim .arm{transform-origin:230px 350px;animation:hd-arm 3.6s 2.5s infinite ease-in-out}
+.hd-anim .cup{transform-origin:362px 322px;animation:hd-cup 3.6s 2.5s infinite ease-in-out}
+.hd-anim .head{transform-origin:300px 232px;animation:hd-head 3.6s 2.5s infinite ease-in-out}
+.hd-anim .eo{animation:hd-eo 3.6s 2.5s infinite}
+.hd-anim .ec{opacity:0;animation:hd-ec 3.6s 2.5s infinite}
+.hd-anim .ahh{opacity:0;animation:hd-ahh 3.6s 2.5s infinite}
+.hd-anim .btn{font:600 16px Poppins,sans-serif;border:0;border-radius:14px;padding:15px 34px;min-height:50px;cursor:pointer;transition:transform .15s,box-shadow .2s}
+.hd-anim .btn:hover{transform:translateY(-2px);box-shadow:0 10px 24px #eb563455}
+@keyframes hd-fade{from{opacity:0}}
+@keyframes hd-cam{0%{transform:translateY(0) scale(.7) rotateX(-84deg) rotateY(0deg) translateZ(-170px)}22%{transform:translateY(10px) scale(.84) rotateX(-64deg) rotateY(30deg) translateZ(-170px)}38%{transform:translateY(50px) scale(.94) rotateX(-34deg) rotateY(48deg) translateZ(-170px)}54%{transform:translateY(105px) scale(1) rotateX(-13deg) rotateY(24deg) translateZ(-170px)}68%,100%{transform:translateY(150px) scale(1.02) rotateX(-3.5deg) rotateY(0deg) translateZ(-170px)}}
+@keyframes hd-lid{0%,16%{transform:translateY(-5px) rotateX(-90deg)}62%,100%{transform:translateY(-5px) rotateX(2deg)}}
+@keyframes hd-wake{0%,24%{opacity:0}34%,100%{opacity:1}}
+@keyframes hd-light{0%{opacity:0}28%,100%{opacity:1}}
+@keyframes hd-dark{0%{opacity:1}24%,100%{opacity:0}}
+@keyframes hd-into{to{transform:scale(var(--z))}}
+@keyframes hd-bye{to{opacity:0;visibility:hidden}}
+@keyframes hd-pourline{0%,8%{transform:scaleY(0)}18%,82%{transform:scaleY(1)}92%,100%{transform:scaleY(0)}}
+@keyframes hd-rise{0%,14%{transform:translateY(92px)}90%,100%{transform:translateY(6px)}}
+@keyframes hd-steam{0%{opacity:0;transform:translateY(14px)}40%{opacity:.75}100%{opacity:0;transform:translateY(-34px)}}
+@keyframes hd-out{0%,80%{opacity:1}100%{opacity:0;visibility:hidden}}
+@keyframes hd-arm{0%,14%,100%{transform:rotate(0deg)}38%,66%{transform:rotate(-49deg)}88%{transform:rotate(0deg)}}
+@keyframes hd-cup{0%,14%,100%{transform:rotate(0deg)}38%{transform:rotate(30deg)}48%,62%{transform:rotate(20deg)}88%{transform:rotate(0deg)}}
+@keyframes hd-head{0%,20%,90%,100%{transform:rotate(0deg)}42%,66%{transform:rotate(-9deg)}}
+@keyframes hd-eo{0%,34%,80%,100%{opacity:1}36%,78%{opacity:0}}
+@keyframes hd-ec{0%,34%,80%,100%{opacity:0}36%,78%{opacity:1}}
+@keyframes hd-ahh{0%,70%{opacity:0;transform:translateY(10px)}78%,94%{opacity:1;transform:translateY(0)}100%{opacity:0}}

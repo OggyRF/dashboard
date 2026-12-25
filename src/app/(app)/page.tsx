@@ -1,236 +1,253 @@
 import Link from "next/link";
-import { ArrowRight, CalendarDays, ClipboardList, Coffee, ListChecks, Hash, Link2, Mail, Moon, Plane, Sparkles, UserCheck, type LucideIcon } from "lucide-react";
+import { Briefcase, CalendarCheck2 } from "lucide-react";
 import { AttendanceControl } from "@/components/attendance-control";
-import { ProgressBar } from "@/components/progress-bar";
+import { AttendanceRefresh } from "@/components/attendance-refresh";
+import { AskButton, ClientTiles } from "@/components/home/client-tiles";
+import { ClockTile } from "@/components/home/clock-tile";
+import { LeaveApprove } from "@/components/home/leave-approve";
+import { MeetList } from "@/components/home/meet-list";
+import { Notes } from "@/components/home/notes";
+import { ThemeButton, ThemeScope } from "@/components/home/prefs";
+import "@/components/home/home.css";
 import { requireUser } from "@/lib/auth/current-user";
-import { ROLE_LABELS, can } from "@/lib/auth/permissions";
-import { formatDayKey, istDateKey, keyFromDbDate } from "@/lib/dates";
-import { NAV_ITEMS, canSee } from "@/lib/nav";
-import { getToday, teamToday } from "@/services/attendance";
-import { LEAVE_TYPE_LABELS, myLeave, pendingLeave } from "@/services/leave";
-import { unreadChatCount } from "@/services/chat";
-import { listThreads } from "@/services/messages";
-import { myWeek } from "@/services/offpage";
-import { todayProgress } from "@/services/daily";
-import { taskCounts } from "@/services/tasks";
+import { can } from "@/lib/auth/permissions";
+import { STATE_LABELS } from "@/lib/attendance/compute";
+import { addDays, dateFromKey, formatDayKey, istDateKey, keyFromDbDate, weekday } from "@/lib/dates";
+import { quoteFor } from "@/lib/home";
+import { db } from "@/lib/db";
+import { getToday, teamToday, type TeamMemberToday } from "@/services/attendance";
+import { clientBoxes, myAttendanceMonth, upcomingMeets, type ClientBox } from "@/services/home";
+import { listHolidays, pendingLeave } from "@/services/leave";
 
 export default async function HomePage({ searchParams }: PageProps<"/">) {
   const user = await requireUser();
   const params = await searchParams;
   const owner = can(user.role, "attendance.viewAll");
-  const tracksAttendance = can(user.role, "attendance.own");
+  const tracks = can(user.role, "attendance.own");
   const todayKey = istDateKey(new Date());
+  const monday = addDays(todayKey, -((weekday(todayKey) + 6) % 7));
 
-  const [today, leave, threads, team, pending, tasks, offpage, chatUnread, daily] = await Promise.all([
-    tracksAttendance ? getToday(user) : Promise.resolve(null),
-    myLeave(user),
-    listThreads(user),
-    owner ? teamToday(user) : Promise.resolve([]),
-    owner ? pendingLeave(user) : Promise.resolve([]),
-    taskCounts(user),
-    can(user.role, "offpage.tick") ? myWeek(user) : Promise.resolve(null),
-    unreadChatCount(user),
-    todayProgress(user),
+  const [today, month, week, team, pending, boxes, meets, holidays] = await Promise.all([
+    tracks ? getToday(user) : null,
+    tracks ? myAttendanceMonth(user) : null,
+    tracks ? db.attendanceDay.findMany({ where: { userId: user.id, date: { gte: dateFromKey(monday), lt: dateFromKey(todayKey) } }, select: { date: true, workedMinutes: true } }) : [],
+    owner ? teamToday(user) : [],
+    can(user.role, "leave.approve") ? pendingLeave(user) : [],
+    clientBoxes(user),
+    upcomingMeets(user),
+    listHolidays(todayKey),
   ]);
 
-  const upcomingLeave = leave.filter((l) => keyFromDbDate(l.toDate) >= todayKey && (l.status === "APPROVED" || l.status === "PENDING"));
-  const unreadThreads = threads.filter((t) => t.unread);
-  const upcomingSections = NAV_ITEMS.filter((i) => i.phase > 2 && canSee(user.role, i));
+  const mine = boxes.filter((b) => b.mine);
+  const dips = boxes.filter((b) => b.dip);
+  const myDips = dips.filter((b) => !b.action && (b.strategist?.id === user.id || b.manager?.id === user.id));
+  const clientList = !owner && mine.length ? mine : can(user.role, "clients.viewAll") ? boxes : mine;
+  const holiday = holidays[0];
+  const first = user.name.split(" ")[0]!;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      {params.password === "changed" && (
-        <p className="rounded-lg border border-success/30 bg-success/5 px-4 py-2 text-sm text-success">Your password was changed.</p>
-      )}
-      {params.denied === "1" && (
-        <p className="rounded-lg border border-danger/30 bg-danger/5 px-4 py-2 text-sm text-danger">You do not have access to that page.</p>
-      )}
-      <section className="brand-gradient relative overflow-hidden rounded-3xl p-7 text-brand-ink shadow-[0_20px_40px_-20px_var(--brand)]">
-        <div className="pointer-events-none absolute -top-16 -right-10 h-56 w-56 rounded-full bg-white/10" />
-        <div className="pointer-events-none absolute -bottom-20 right-32 h-40 w-40 rounded-full bg-white/10" />
-        <p className="text-sm font-medium text-white/80">{greeting()}</p>
-        <h1 className="mt-1 text-3xl font-extrabold tracking-tight">{user.name.split(" ")[0]} 👋</h1>
-        <p className="mt-2 text-sm text-white/80">Signed in as {ROLE_LABELS[user.role]} · {formatDayKey(todayKey)}</p>
+    <ThemeScope>
+      {params.password === "changed" && <p className="hd-light rounded-2xl px-4 py-2 text-sm">Your password was changed.</p>}
+      {params.denied === "1" && <p className="hd-light rounded-2xl px-4 py-2 text-sm text-danger">You do not have access to that page.</p>}
+      <AttendanceRefresh />
+
+      <section className="hd-hero">
+        <div className="hd-orb" aria-hidden />
+        <div className="hd-orb2" aria-hidden />
+        <div className="hd-mut flex flex-wrap items-start justify-between gap-3 text-sm">
+          <span>{formatDayKey(todayKey, { weekday: "long", day: "numeric", month: "long" })}</span>
+          <span className="flex flex-col items-end gap-2">
+            {today && (
+              <span className="flex items-center gap-2">
+                <span className="hd-dot" style={{ background: today.summary.state === "WORKING" ? "#3ddc84" : today.summary.state === "ON_BREAK" ? "#ffb020" : "#777" }} />
+                {today.summary.state === "LOGGED_OUT" && !today.summary.firstLoginAt ? "Not logged in yet" : STATE_LABELS[today.summary.state]}
+              </span>
+            )}
+            <ThemeButton />
+          </span>
+        </div>
+        <div>
+          <h1 className="text-4xl font-bold sm:text-5xl">Hey {first}, {greeting()}</h1>
+          <p className="hd-quote mt-4 max-w-2xl border-l-[3px] border-brand pl-4 text-lg leading-normal sm:text-[23px]">{quoteFor(user.id, todayKey)}</p>
+        </div>
+        {today && <AttendanceControl key={today.asOf} initial={today} size="banner" />}
       </section>
 
-      {today && (
-        <section className="card">
-          <div className="mb-5 flex items-center justify-between">
-            <h2 className="text-lg font-bold">Today</h2>
-            <CardLink href="/attendance">My attendance</CardLink>
-          </div>
-          <AttendanceControl key={today.asOf} initial={today} size="large" />
+      {!owner && myDips.length > 0 && (
+        <section className="hd-tile !py-2">
+          {myDips.map((b) => (
+            <p key={b.id} className="flex items-center gap-3 py-2 text-sm">
+              <span className="hd-dot bg-[#eb5634]" />
+              {b.name} is taking a dip (-{drop(b)}%). It is time to take action.
+            </p>
+          ))}
         </section>
       )}
 
-      {owner && (
-        <section className="card">
-          <div className="mb-5 flex items-center justify-between">
-            <h2 className="text-lg font-bold">Team right now</h2>
-            <CardLink href="/attendance/team">Team board</CardLink>
-          </div>
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <Tile label="Working" icon={UserCheck} tone="bg-success/10 text-success" value={team.filter((m) => m.summary.state === "WORKING").length} />
-            <Tile label="On break" icon={Coffee} tone="bg-warning/10 text-warning" value={team.filter((m) => m.summary.state === "ON_BREAK").length} />
-            <Tile label="Not logged in" icon={Moon} tone="bg-slate-100 text-slate-500" value={team.filter((m) => m.summary.state === "NOT_STARTED" && !m.onLeave).length} />
-            <Tile label="On leave" icon={Plane} tone="bg-brand/10 text-brand" value={team.filter((m) => m.onLeave).length} />
-          </div>
-          {pending.length > 0 && (
-            <Link href="/attendance/leave" className="mt-5 flex items-center justify-between rounded-xl bg-warning/10 px-4 py-3 text-sm font-semibold text-warning transition hover:bg-warning/15">
-              {pending.length} leave request{pending.length === 1 ? "" : "s"} waiting for approval
-              <ArrowRight className="h-4 w-4" />
-            </Link>
+      <div className={`hd-widgets ${owner ? "hd-owner" : ""}`}>
+        <ClockTile date={formatDayKey(todayKey)} />
+        <section className="hd-tile hd-orange flex flex-col justify-between">
+          <h2 className="text-[13px]">Next holiday</h2>
+          {holiday ? (
+            <div>
+              <div className="text-3xl leading-tight font-semibold">{formatDayKey(holiday.key, { day: "numeric", month: "short" })}</div>
+              <div className="text-[13px]">{holiday.name}</div>
+            </div>
+          ) : (
+            <div className="text-[13px]">None added yet</div>
           )}
         </section>
-      )}
 
-      <div className="grid gap-4 md:grid-cols-2">
-        {tasks && (
-          <section className="card">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="flex items-center gap-2 text-lg font-bold"><IconBadge icon={ClipboardList} />My tasks</h2>
-              <CardLink href="/tasks">Open</CardLink>
-            </div>
-            <div className="grid grid-cols-3 gap-3 text-center">
-              <CountLink href="/tasks?view=mine&status=open" value={tasks.mine} label="Open" />
-              <CountLink href="/tasks?view=mine&status=overdue" value={tasks.overdue} label="Overdue" danger={tasks.overdue > 0} />
-              <CountLink href="/tasks?view=followup&status=open" value={tasks.followUp} label="I follow up" />
-            </div>
-          </section>
+        {today && (
+          <>
+            <Week monday={monday} days={week} todayKey={todayKey} todayMinutes={Math.floor(today.summary.workedSeconds / 60)} />
+            <section className="hd-tile hd-two hd-tall flex flex-col gap-3">
+              <h2 className="text-[13px] font-semibold">Today&apos;s timeline</h2>
+              <Timeline summary={today.summary} />
+              <Link href="/attendance" className="hd-mut mt-auto text-xs font-semibold underline">My attendance</Link>
+            </section>
+          </>
         )}
 
-        {daily && daily.planned > 0 && (
-          <section className="card">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="flex items-center gap-2 text-lg font-bold"><IconBadge icon={ListChecks} />Today&apos;s list</h2>
-              <CardLink href="/daily">Open</CardLink>
-            </div>
-            <ProgressBar label="Done today" done={daily.done} planned={daily.planned} />
-          </section>
-        )}
-
-        {offpage && offpage.progress.planned > 0 && (
-          <section className="card">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="flex items-center gap-2 text-lg font-bold"><IconBadge icon={Link2} />Off-page this week</h2>
-              <CardLink href="/off-page">Checklist</CardLink>
-            </div>
-            <ProgressBar label={`Week ${offpage.week}`} done={offpage.progress.done} planned={offpage.progress.planned} />
-            {offpage.leftOver > 0 && <p className="mt-3 text-sm font-semibold text-danger">{offpage.leftOver} left over from earlier weeks</p>}
-          </section>
-        )}
-
-        <section className="card">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="flex items-center gap-2 text-lg font-bold"><IconBadge icon={Hash} />Chat</h2>
-            <CardLink href="/chat">Open</CardLink>
-          </div>
-          <p className="text-sm">
-            {chatUnread > 0 ? (
-              <Link href="/chat" className="font-semibold text-brand hover:underline">{chatUnread} new message{chatUnread === 1 ? "" : "s"} in your channels</Link>
-            ) : (
-              <span className="text-muted">No new messages in #general or your client channels.</span>
-            )}
-          </p>
-        </section>
-
-        <section className="card">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="flex items-center gap-2 text-lg font-bold"><IconBadge icon={CalendarDays} />My leave</h2>
-            <CardLink href="/attendance/leave">Apply</CardLink>
-          </div>
-          {upcomingLeave.length === 0 ? (
-            <p className="text-sm text-muted">No upcoming leave.</p>
-          ) : (
-            <ul className="divide-y divide-border text-sm">
-              {upcomingLeave.slice(0, 4).map((l) => (
-                <li key={l.id} className="flex items-center justify-between gap-3 py-2.5">
-                  <span>{formatDayKey(keyFromDbDate(l.fromDate))}{keyFromDbDate(l.fromDate) !== keyFromDbDate(l.toDate) ? ` – ${formatDayKey(keyFromDbDate(l.toDate))}` : ""} · {LEAVE_TYPE_LABELS[l.type]}</span>
-                  <span className={`chip ${l.status === "APPROVED" ? "bg-success/10 text-success" : "bg-warning/10 text-warning"}`}>{l.status === "APPROVED" ? "Approved" : "Pending"}</span>
-                </li>
+        {owner && (
+          <>
+            <TeamToday team={team} />
+            <section className="hd-tile hd-two hd-tall flex flex-col gap-2.5">
+              <h2 className="flex justify-between text-[13px] font-semibold">Needs your attention<span className="hd-mut font-normal">{dips.length + pending.length} open</span></h2>
+              {!dips.length && !pending.length && <p className="hd-mut text-[13px]">Nothing right now.</p>}
+              {dips.slice(0, 5).map((b) => (
+                <div key={b.id} className="hd-row">
+                  <span className="hd-dot bg-[#ff5a3c]" />
+                  <span className="min-w-0 flex-1">
+                    <b className="block font-semibold">{b.name} down {drop(b)}%</b>
+                    <span className="hd-mut">{b.strategist ? `${b.strategist.name}: ${b.action ? b.action.label.toLowerCase() : "no action yet"}` : "No strategist assigned"}</span>
+                  </span>
+                  {b.strategist && b.channelId && <AskButton clientId={b.id} name={b.strategist.name.split(" ")[0]!} />}
+                </div>
               ))}
+              {dips.length > 5 && <p className="hd-mut text-xs">{dips.length - 5} more in the client boxes below.</p>}
+              {pending.map((r) => (
+                <div key={r.id} className="hd-row">
+                  <span className="hd-dot bg-[#ffb020]" />
+                  <span className="min-w-0 flex-1">
+                    <b className="block font-semibold">{r.user.name} asks for leave</b>
+                    <span className="hd-mut">{formatDayKey(keyFromDbDate(r.fromDate))}{r.toDate > r.fromDate ? ` to ${formatDayKey(keyFromDbDate(r.toDate))}` : ""}, {r.type.toLowerCase().replaceAll("_", " ")} leave</span>
+                  </span>
+                  <LeaveApprove id={r.id} />
+                </div>
+              ))}
+              <Link href="/attendance/leave" className="hd-mut mt-auto text-xs font-semibold underline">All leave requests</Link>
+            </section>
+          </>
+        )}
+
+        <section className="hd-tile hd-two hd-cl flex justify-between gap-3">
+          <div className="flex flex-col justify-between gap-2">
+            <h2 className="flex items-center gap-1.5 text-[13px]"><Briefcase className="h-4 w-4 text-brand" />{owner ? "All clients" : "My clients"}</h2>
+            <div className="text-[34px] leading-none font-semibold">{clientList.length}</div>
+            <Link href="/clients" className="hd-mut text-xs underline">Open clients</Link>
+          </div>
+          {!owner && clientList.length > 0 && (
+            <ul className="hd-mut min-w-0 self-end text-right text-xs leading-relaxed">
+              {clientList.slice(0, 5).map((b) => <li key={b.id} className="truncate">{b.name}</li>)}
+              {clientList.length > 5 && <li>+{clientList.length - 5} more</li>}
             </ul>
           )}
         </section>
 
-        <section className="card">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="flex items-center gap-2 text-lg font-bold"><IconBadge icon={Mail} />Messages</h2>
-            <CardLink href="/messages">Open</CardLink>
+        {month && (
+          <section className="hd-tile hd-two hd-att flex flex-col justify-between gap-2">
+            <h2 className="flex items-center gap-1.5 text-[13px]"><CalendarCheck2 className="h-4 w-4 text-brand" />Attendance</h2>
+            <div className="text-[34px] leading-none font-semibold">{month.percent}%</div>
+            <p className="hd-mut text-xs">{month.present} of {month.working} working days<br />{month.leave} leave this month</p>
+          </section>
+        )}
+      </div>
+
+      <MeetList meets={meets} userId={user.id} />
+      <ClientTiles boxes={boxes} viewer={{ id: user.id, role: user.role }} />
+      <Notes userId={user.id} />
+    </ThemeScope>
+  );
+}
+
+function Week({ monday, days, todayKey, todayMinutes }: { monday: string; days: { date: Date; workedMinutes: number }[]; todayKey: string; todayMinutes: number }) {
+  const worked = new Map(days.map((d) => [keyFromDbDate(d.date), d.workedMinutes]));
+  worked.set(todayKey, todayMinutes);
+  const bars = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((label, i) => ({ label, key: addDays(monday, i) })).map((d) => ({ ...d, minutes: worked.get(d.key) ?? 0 }));
+  const total = [...worked.values()].reduce((a, b) => a + b, 0);
+  return (
+    <section className="hd-tile hd-dots hd-two flex flex-col gap-2">
+      <h2 className="flex justify-between text-[13px] font-semibold">This week<span>{Math.floor(total / 60)}h {total % 60}m</span></h2>
+      <div className="flex flex-1 items-end gap-3" style={{ minHeight: 90 }}>
+        {bars.map((b) => (
+          <div key={b.key} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
+            <div className={`w-3.5 rounded-full ${b.key === todayKey ? "bg-brand" : "bg-black"}`} style={{ height: `${Math.min(80, (b.minutes / 540) * 80)}px`, minHeight: 6 }} title={`${Math.floor(b.minutes / 60)}h ${b.minutes % 60}m`} />
+            <span className="hd-mut text-[11px]">{b.label}</span>
           </div>
-          {threads.length === 0 ? (
-            <p className="text-sm text-muted">No conversations yet. Write privately to anyone on the team.</p>
-          ) : (
-            <p className="text-sm">
-              {unreadThreads.length > 0 ? (
-                <Link href="/messages" className="font-semibold text-brand hover:underline">{unreadThreads.length} unread conversation{unreadThreads.length === 1 ? "" : "s"}</Link>
-              ) : (
-                <span className="text-muted">All caught up. {threads.length} conversation{threads.length === 1 ? "" : "s"}.</span>
-              )}
-            </p>
-          )}
-        </section>
+        ))}
       </div>
+    </section>
+  );
+}
 
-      <section className="card">
-        <h2 className="flex items-center gap-2 text-lg font-bold"><IconBadge icon={Sparkles} />What is coming</h2>
-        <p className="mt-1 text-sm text-muted">These sections appear as each phase is built.</p>
-        <ul className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {upcomingSections.map((i) => (
-            <li key={i.href} className="flex items-center justify-between rounded-xl border border-dashed border-border px-4 py-3 text-sm">
-              <span className="font-semibold">{i.label}</span>
-              <span className="chip bg-brand/10 text-brand">Phase {i.phase}</span>
+const clock = (d: Date | string) => new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(d));
+
+function Timeline({ summary }: { summary: TeamMemberToday["summary"] }) {
+  const rows = [
+    ...(summary.firstLoginAt ? [{ at: summary.firstLoginAt, label: "Logged in" }] : []),
+    ...summary.breaks.flatMap((b) => [{ at: b.start, label: "Break started" }, ...(b.end ? [{ at: b.end, label: "Back to work" }] : [])]),
+    ...(summary.state === "LOGGED_OUT" && summary.lastLogoutAt ? [{ at: summary.lastLogoutAt, label: "Logged out" }] : []),
+  ].sort((a, b) => Date.parse(String(a.at)) - Date.parse(String(b.at)));
+  if (!rows.length) return <p className="hd-mut text-sm">Nothing yet. Log in to start your day.</p>;
+  return (
+    <ol className="space-y-3 text-sm">
+      {rows.map((r, i) => (
+        <li key={i} className="flex items-center gap-3">
+          <span className="h-2.5 w-2.5 rounded-full bg-brand" />
+          <span className="font-semibold tabular-nums">{clock(r.at)}</span>
+          <span className="hd-mut">{r.label}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function TeamToday({ team }: { team: TeamMemberToday[] }) {
+  const status = (m: TeamMemberToday) => {
+    if (m.summary.state === "WORKING") return ["Logged in", "bg-[#def5e7] text-[#14733c]"];
+    if (m.summary.state === "ON_BREAK") return ["On break", "bg-[#fdefc8] text-[#7a5200]"];
+    if (m.summary.state === "LOGGED_OUT") return ["Logged out", "bg-[#ece7e3] text-[#3b3533]"];
+    return [m.onLeave ? "On leave" : "Away", "bg-[#fde2dc] text-[#a52a14]"];
+  };
+  const working = team.filter((m) => m.summary.state === "WORKING" || m.summary.state === "ON_BREAK").length;
+  return (
+    <section className="hd-tile hd-light hd-two hd-team flex flex-col gap-2">
+      <h2 className="flex justify-between text-[13px] font-semibold">Team today<span className="hd-mut font-normal">{working} working, {team.length - working} away</span></h2>
+      <ul className="max-h-72 space-y-2 overflow-y-auto text-[13px]">
+        {team.map((m) => {
+          const [label, style] = status(m);
+          return (
+            <li key={m.userId} className="flex items-center justify-between gap-2">
+              <Link href={`/people/${m.userId}`} className="truncate font-medium">{m.name}</Link>
+              <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${style}`}>{label}</span>
             </li>
-          ))}
-        </ul>
-      </section>
-    </div>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
-function Tile({ label, value, icon: Icon, tone }: { label: string; value: number; icon: LucideIcon; tone: string }) {
-  return (
-    <div className="flex items-center gap-4 rounded-2xl border border-border/70 p-4">
-      <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${tone}`}>
-        <Icon className="h-5 w-5" />
-      </div>
-      <div>
-        <div className="text-2xl leading-none font-extrabold tabular-nums">{value}</div>
-        <div className="mt-1 text-xs font-medium text-muted">{label}</div>
-      </div>
-    </div>
-  );
-}
-
-function CountLink({ href, value, label, danger = false }: { href: string; value: number; label: string; danger?: boolean }) {
-  return (
-    <Link href={href} className={`rounded-xl p-3 transition hover:bg-background ${danger ? "bg-danger/10 text-danger" : "bg-background/60"}`}>
-      <div className="text-2xl font-extrabold tabular-nums">{value}</div>
-      <div className="text-xs font-medium text-muted">{label}</div>
-    </Link>
-  );
-}
-
-function IconBadge({ icon: Icon }: { icon: LucideIcon }) {
-  return (
-    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand/10 text-brand">
-      <Icon className="h-4 w-4" />
-    </span>
-  );
-}
-
-function CardLink({ href, children }: { href: string; children: React.ReactNode }) {
-  return (
-    <Link href={href} className="group inline-flex items-center gap-1 text-sm font-semibold text-brand">
-      {children}
-      <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
-    </Link>
-  );
+// How far clicks fell, last 30 days against the 30 before.
+function drop(box: ClientBox) {
+  const clicks = box.gsc![0]!;
+  return Math.round((1 - clicks.lastTotal / clicks.prevTotal) * 100);
 }
 
 function greeting() {
   const hour = Number(new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", hour12: false }).format(new Date()));
-  if (hour < 12) return "Good morning";
-  if (hour < 17) return "Good afternoon";
-  return "Good evening";
+  if (hour < 12) return "good morning";
+  if (hour < 17) return "good afternoon";
+  return "good evening";
 }

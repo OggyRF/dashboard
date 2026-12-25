@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { AttendanceControl } from "@/components/attendance-control";
 import { WorkReportEditor } from "@/components/work-report-editor";
 import { IndividualAttendanceCalendar } from "@/components/individual-attendance-calendar";
 import { personMonthCalendar } from "@/services/team-attendance";
@@ -25,11 +24,8 @@ export default async function AttendancePage({ searchParams }: PageProps<"/atten
     <div className="space-y-6">
       <h1 className="page-title">Attendance</h1>
       <AttendanceTabs active="/attendance" owner={false} manager={can(user.role, "attendance.teamRead")} />
-      <section className="card">
-        <h2 className="mb-4 font-semibold">Today</h2>
-        <AttendanceControl key={today.asOf} initial={today} size="large" />
-      </section>
-      <WorkReportEditor today={today} />
+      {/* Log in, breaks and log out live on Home. Reports show here only when an old one blocks log in. */}
+      {today.pendingReports.length > 0 && <WorkReportEditor today={today} />}
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-bold">My record</h2>

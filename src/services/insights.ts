@@ -4,13 +4,13 @@ import { db } from "@/lib/db";
 import { writeAudit } from "@/lib/audit";
 import { can } from "@/lib/auth/permissions";
 import { addDays, dateFromKey, istDateKey, keyFromDbDate, shiftMonth } from "@/lib/dates";
+import { isPreview } from "@/lib/environment";
 import { forbidden, invalid } from "@/lib/errors";
-import { GoogleError, googleConfigured, ga4BatchReports } from "@/lib/google/api";
+import { GoogleError, googleConfigured } from "@/lib/google/api";
 import { SeoToolError, bingConfigured, bingLinkCounts, bingSites, bingUrlLinks, mozConfigured, mozSiteMetrics, pageSpeed, siteDomain, siteUrl } from "@/lib/seo-tools";
 import type { SessionUser } from "@/services/auth";
 import { requireClient } from "@/services/clients";
-import { AI_FILTER, ORGANIC_FILTER } from "@/services/ga4";
-import { googleAccessToken } from "@/services/google";
+import { AI_FILTER, ORGANIC_FILTER, ga4Reports } from "@/services/ga4";
 
 // The "Website insights" tab: one row per month with organic traffic (GA4,
 // read live), clicks and impressions (from the stored Search Console data),
@@ -44,10 +44,10 @@ async function ga4Months(property: string, first: string, today: string, now: Da
   if (hit && now.getTime() - hit.at < CACHE_MS) return hit.value;
   const range = [{ startDate: `${first}-01`, endDate: addDays(today, -1) }];
   const month = [{ name: "yearMonth" }];
-  const [organic, ai] = await ga4BatchReports(await googleAccessToken(), property, [
+  const [[organic, ai]] = await ga4Reports(property, [[
     { dateRanges: range, dimensions: month, metrics: [{ name: "activeUsers" }, { name: "sessions" }], dimensionFilter: ORGANIC_FILTER, limit: 100 },
     { dateRanges: range, dimensions: month, metrics: [{ name: "sessions" }], dimensionFilter: AI_FILTER, limit: 100 },
-  ]);
+  ]]);
   const out = new Map<string, number[]>();
   const ym = (v: string) => `${v.slice(0, 4)}-${v.slice(4, 6)}`;
   for (const r of organic?.rows ?? []) out.set(ym(r.dimensionValues?.[0]?.value ?? ""), [Number(r.metricValues?.[0]?.value ?? 0), Number(r.metricValues?.[1]?.value ?? 0), 0]);
@@ -84,7 +84,7 @@ export async function clientInsights(actor: SessionUser, clientId: string, now =
 
   let traffic: Map<string, number[]> | null = null;
   let ga4Error: string | null = null;
-  if (ga4 && !googleConfigured()) {
+  if (ga4 && !googleConfigured() && !isPreview()) {
     ga4Error = "Live Google Analytics is not configured in this deployment. An owner can check the Google integration settings. Saved website and Search Console metrics are still available.";
   } else if (ga4) {
     try {

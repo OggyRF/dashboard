@@ -8,6 +8,7 @@ const ROLES: Role[] = ["OWNER", "STRATEGY", "EXECUTION", "OFFPAGE"];
 // change to PERMISSIONS widens or narrows access, this test fails.
 const EXPECTED: Record<Permission, Role[]> = {
   "dashboard.view": ["OWNER", "STRATEGY", "EXECUTION", "OFFPAGE"],
+  "home.clientNumbers": ["OWNER", "STRATEGY", "EXECUTION", "OFFPAGE"],
   "attendance.own": ["STRATEGY", "EXECUTION", "OFFPAGE"],
   "attendance.viewAll": ["OWNER"],
   "attendance.teamRead": ["OWNER", "STRATEGY"],

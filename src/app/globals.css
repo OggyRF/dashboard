@@ -127,3 +127,9 @@ body:has(.nav-pending-hint,.route-loading)::before { content:""; position:fixed;
   button:not(:disabled):active,a[href]:active,[role="button"]:not([aria-disabled="true"]):active {transform:none;}
 }
 @media print { body:has(.nav-pending-hint,.route-loading)::before,.feedback-toasts,.nav-pending-hint {display:none!important;} }
+
+/* Notification Centre: cards that float in from the right. */
+.nc { position:fixed; z-index:45; top:4.5rem; right:12px; bottom:12px; width:min(360px,calc(100vw - 24px)); display:flex; flex-direction:column; gap:10px; overflow-y:auto; animation:nc-in .28s ease-out; }
+.nc-card { padding:12px 14px; border-radius:22px; font-size:14px; color:#fff; background:#5a2415f2; border:1px solid #ffffff38; box-shadow:0 12px 30px #0004; flex-shrink:0; }
+.nc-x { opacity:.75; padding:0 4px; }
+@keyframes nc-in { from { transform:translateX(105%); } to { transform:none; } }

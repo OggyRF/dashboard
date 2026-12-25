@@ -3,6 +3,10 @@ import { redirect } from "next/navigation";
 import { CalendarCheck2, LineChart, MessagesSquare } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { getCurrentUser } from "@/lib/auth/current-user";
+import { isPreview } from "@/lib/environment";
+import { ROLE_LABELS } from "@/lib/auth/permissions";
+import { previewLoginAction } from "@/server/actions/auth";
+import { previewProfiles } from "@/services/auth";
 import { needsSetup } from "@/services/setup";
 import { LoginForm } from "./login-form";
 
@@ -15,8 +19,10 @@ const POINTS = [
 ];
 
 export default async function LoginPage() {
-  if (await getCurrentUser()) redirect("/");
+  // On preview this page also switches between profiles while signed in.
+  if (!isPreview() && (await getCurrentUser())) redirect("/");
   if (await needsSetup()) redirect("/setup");
+  const profiles = await previewProfiles();
   return (
     <main className="grid min-h-screen lg:grid-cols-2">
       <section className="sidebar-gradient relative hidden overflow-hidden p-12 lg:flex lg:flex-col lg:justify-between">
@@ -46,9 +52,30 @@ export default async function LoginPage() {
             <Logo tone="dark" />
           </div>
           <p className="text-xs font-bold tracking-widest text-brand uppercase">HI Digital Solution LLP</p>
-          <h1 className="mt-2 text-3xl font-extrabold tracking-tight">Welcome back</h1>
-          <p className="mt-2 text-sm text-muted">Sign in with the email and password your owner set up.</p>
-          <LoginForm />
+          {profiles.length > 0 ? (
+            <>
+              <h1 className="mt-2 text-3xl font-extrabold tracking-tight">Choose a profile</h1>
+              <p className="mt-2 text-sm text-muted">Test profiles on the preview site. No password needed.</p>
+              <form action={previewLoginAction} className="mt-6 space-y-3">
+                {profiles.map((p) => (
+                  <button key={p.id} type="submit" name="userId" value={p.id} className="card flex w-full items-center justify-between gap-3 text-left hover:border-brand">
+                    <span className="font-medium">{p.name}</span>
+                    <span className="text-sm text-muted">{ROLE_LABELS[p.role]}</span>
+                  </button>
+                ))}
+              </form>
+              <details className="mt-6">
+                <summary className="cursor-pointer text-sm text-muted">Use email and password instead</summary>
+                <LoginForm />
+              </details>
+            </>
+          ) : (
+            <>
+              <h1 className="mt-2 text-3xl font-extrabold tracking-tight">Welcome back</h1>
+              <p className="mt-2 text-sm text-muted">Sign in with the email and password your owner set up.</p>
+              <LoginForm />
+            </>
+          )}
         </div>
       </section>
     </main>

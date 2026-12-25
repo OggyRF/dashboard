@@ -10,7 +10,7 @@ import {
   sessionToken,
   setSessionCookie,
 } from "@/lib/auth/current-user";
-import { changeOwnPassword, login, logout } from "@/services/auth";
+import { changeOwnPassword, login, logout, previewLogin } from "@/services/auth";
 import { createFirstOwner } from "@/services/setup";
 
 // `email` is echoed back so the login form keeps it after a failed attempt.
@@ -35,6 +35,16 @@ export async function loginAction(_state: FormState, formData: FormData): Promis
   }
   await setSessionCookie(result.token);
   redirect(result.mustChangePassword ? "/account/password" : "/");
+}
+
+// Preview site only; the service refuses anywhere else.
+export async function previewLoginAction(formData: FormData) {
+  const meta = await requestMeta();
+  const previous = await sessionToken();
+  const { token } = await previewLogin(String(formData.get("userId") ?? ""), meta);
+  if (previous) await logout(previous, meta.ip);
+  await setSessionCookie(token);
+  redirect("/");
 }
 
 export async function logoutAction() {

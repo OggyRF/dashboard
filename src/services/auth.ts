@@ -8,7 +8,8 @@ import {
   isSessionExpired,
   newSessionToken,
 } from "@/lib/auth/tokens";
-import { invalid, notFound } from "@/lib/errors";
+import { isPreview } from "@/lib/environment";
+import { forbidden, invalid, notFound } from "@/lib/errors";
 
 export const MAX_FAILED_LOGINS = 5;
 export const LOCKOUT_MS = 15 * 60 * 1000;
@@ -76,6 +77,11 @@ export async function login(input: LoginInput, now = new Date()): Promise<LoginR
     return { ok: false, reason: locks ? "locked" : "invalid" };
   }
 
+  const { token, expiresAt } = await startSession(user, input, now);
+  return { ok: true, token, expiresAt, mustChangePassword: user.mustChangePassword };
+}
+
+async function startSession(user: { id: string; email: string }, input: Pick<LoginInput, "ip" | "userAgent">, now: Date) {
   const token = newSessionToken();
   const expiresAt = new Date(now.getTime() + SESSION_IDLE_MS);
   await db.$transaction(async (tx) => {
@@ -94,11 +100,35 @@ export async function login(input: LoginInput, now = new Date()): Promise<LoginR
       where: { id: user.id },
       data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: now },
     });
-    await tx.loginAttempt.create({ data: { email, ip: input.ip, success: true } });
+    await tx.loginAttempt.create({ data: { email: user.email, ip: input.ip, success: true } });
     await writeAudit(tx, { actorId: user.id, action: "auth.login", entityType: "User", entityId: user.id, ip: input.ip });
   });
 
-  return { ok: true, token, expiresAt, mustChangePassword: user.mustChangePassword };
+  return { token, expiresAt };
+}
+
+// ---------------------------------------------------------------------------
+// Preview site only: pick a test profile instead of typing a password.
+// Limited to made-up addresses (example.invalid can never be a real mailbox),
+// and the database client refuses to start preview mode on the live database.
+// ---------------------------------------------------------------------------
+
+const TEST_PROFILES = { status: "ACTIVE", email: { endsWith: "@example.invalid" } } as const;
+
+export async function previewProfiles() {
+  if (!isPreview()) return [];
+  const users = await db.user.findMany({ where: TEST_PROFILES, select: { id: true, name: true, role: true } });
+  const order = ["OWNER", "STRATEGY", "EXECUTION", "OFFPAGE"];
+  return users.sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role) || a.name.localeCompare(b.name));
+}
+
+export async function previewLogin(userId: string, input: Pick<LoginInput, "ip" | "userAgent">, now = new Date()) {
+  if (!isPreview()) throw forbidden();
+  const user = await db.user.findFirst({ where: { ...TEST_PROFILES, id: userId } });
+  if (!user) throw notFound("Profile");
+  // Nobody types a password here, so do not stop at "choose a new password".
+  if (user.mustChangePassword) await db.user.update({ where: { id: user.id }, data: { mustChangePassword: false } });
+  return startSession(user, input, now);
 }
 
 export type SessionUser = {
