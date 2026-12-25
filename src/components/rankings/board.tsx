@@ -15,8 +15,10 @@ const show = (p: Position | undefined) => (p === null || p === undefined ? "—"
 // "05 Dec" from the full date.
 const short = (day: string) => formatDayKey(day, { day: "numeric", month: "short" });
 
-function Change({ by }: { by: number | null }) {
+function Change({ by, from, to }: { by: number | null; from?: Position; to?: Position }) {
   if (!by) return <span className="opacity-50">—</span>;
+  if (to === 0) return <span className="text-[#ff5a3c]">↓ Lost</span>;
+  if (from === 0) return <span className="text-[#3ddc84]">↑ New</span>;
   return <span className={by > 0 ? "text-[#3ddc84]" : "text-[#ff5a3c]"}>{by > 0 ? `↑ ${by}` : `↓ ${-by}`}</span>;
 }
 
@@ -203,7 +205,7 @@ export function RankingsBoard({ view, canLink }: { view: RankingsView; canLink: 
                         <td className="min-w-40 text-left">{r.keyword}</td>
                         <td className="text-white/60">{r.volume?.toLocaleString("en-IN") ?? "—"}</td>
                         {cols.map((i) => <td key={i} className={i === at ? "font-semibold" : "text-white/60"}>{show(r.positions[i])}</td>)}
-                        <td className="whitespace-nowrap"><Change by={change(rows.indexOf(r))} /></td>
+                        <td className="whitespace-nowrap"><Change by={change(rows.indexOf(r))} from={r.positions[at - 1]} to={r.positions[at]} /></td>
                         <td>{ranked.length ? Math.min(...ranked) : "—"}</td>
                       </tr>
                     );
@@ -223,7 +225,7 @@ export function RankingsBoard({ view, canLink }: { view: RankingsView; canLink: 
                   {r.keyword}
                   <div className="text-xs text-white/60">Position {show(r.positions[at - 1])} → {show(r.positions[at])}</div>
                 </div>
-                <Change by={by} />
+                <Change by={by} from={r.positions[at - 1]} to={r.positions[at]} />
                 {/* The group is only asked about the newest SERP. */}
                 {at === dates.length - 1 && client.channelId && (
                   <button
