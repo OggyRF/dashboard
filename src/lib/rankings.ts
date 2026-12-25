@@ -4,11 +4,7 @@
 export type Cell = string | number | undefined;
 /** A position, 0 for "not ranking" (NA or -), or null when not checked. */
 export type Position = number | null;
-/** Sheet columns the page can filter on, under the name shown to the team. */
-export const TAG_NAMES = ["Category", "Intent", "Page"] as const;
-export type Tags = Partial<Record<(typeof TAG_NAMES)[number], string>>;
-const TAG_HEADERS = { Category: /categor/, Intent: /intent|classification/, Page: /^(landing )?page$/ };
-export type RankingRow = { keyword: string; volume: number | null; positions: Position[]; location?: string; tags?: Tags };
+export type RankingRow = { keyword: string; volume: number | null; positions: Position[]; location?: string };
 /**
  * A sheet can keep one column per city and date ("Mumbai 26 Oct", "Pune 26 Oct").
  * Then `dates` are the rounds of checks, and each location has its own date for
@@ -30,10 +26,9 @@ export function headerDate(cell: Cell): Header | null {
     return { month: d.getUTCMonth(), day: d.getUTCDate(), year: d.getUTCFullYear() };
   }
   const m = /^(?:serp\s*)?(\d{1,2})\s*(?:st|nd|rd|th)?[\s\-./]*([a-z]{3,})/i.exec(String(cell ?? "").trim());
-  const first = m ? null : /^([a-z]{3,})[\s\-./]*(\d{1,2})(?:st|nd|rd|th)?$/i.exec(String(cell ?? "").trim());
-  const name = (m?.[2] ?? first?.[1])?.slice(0, 3).toLowerCase() ?? "";
+  const name = m?.[2]!.slice(0, 3).toLowerCase() ?? "";
   const month = MONTHS.indexOf(TYPOS[name] ?? name);
-  const day = Number(m?.[1] ?? first?.[2]);
+  const day = Number(m?.[1]);
   return month < 0 || day < 1 || day > 31 ? null : { month, day, year: null };
 }
 
@@ -81,7 +76,7 @@ function column(cell: Cell): { date: Header; location: string } | null {
 type Column = { col: number; location: string; key: string };
 
 // Columns sit side by side per round: a new round starts when a city repeats.
-function byLocation(columns: Column[], names: string[], body: Cell[][], keywordCol: number, volume: (r: Cell[]) => number | null, tags: (i: number) => Tags): RankingGrid {
+function byLocation(columns: Column[], names: string[], body: Cell[][], keywordCol: number, volume: (r: Cell[]) => number | null): RankingGrid {
   const rounds: Column[][] = [];
   for (const c of columns) {
     const round = rounds.at(-1);
@@ -103,10 +98,9 @@ function byLocation(columns: Column[], names: string[], body: Cell[][], keywordC
       }),
     };
   });
-  const rows = body.flatMap((r, row) =>
+  const rows = body.flatMap((r) =>
     names.map((name) => ({
       keyword: String(r[keywordCol]).trim(),
-      ...tags(row),
       location: name,
       volume: volume(r),
       positions: filled.map((round) => position(r[round.find((c) => c.location === name)?.col ?? -1])),
@@ -143,20 +137,8 @@ export function parseSerpTab(values: Cell[][], today: string): RankingGrid | nul
     const n = volumeCol < 0 ? NaN : Number(String(r[volumeCol] ?? "").replace(/,/g, "") || NaN);
     return Number.isFinite(n) ? n : null;
   };
-  // A category or page is often typed once for the whole block below it.
-  const found = TAG_NAMES.flatMap((name) => {
-    const col = header.findIndex((c) => TAG_HEADERS[name].test(text(c)));
-    let held = "";
-    const values = values.slice(headerAt + 1).flatMap((r) => {
-      const own = col < 0 ? "" : String(r[col] ?? "").trim();
-      if (name !== "Intent") held = own || held;
-      return text(r[keywordCol]) ? [name === "Intent" ? own : held] : [];
-    });
-    return values.some(Boolean) ? [{ name, values }] : [];
-  });
-  const tags = (i: number): { tags?: Tags } => (found.length ? { tags: Object.fromEntries(found.map((f) => [f.name, f.values[i]])) } : {});
   const names = [...new Set(columns.map((c) => c.location).filter(Boolean))];
-  if (names.length > 1) return byLocation(columns.map((c, i) => ({ col: c.col, location: c.location, key: keys[i]! })), names, body, keywordCol, volume, tags);
+  if (names.length > 1) return byLocation(columns.map((c, i) => ({ col: c.col, location: c.location, key: keys[i]! })), names, body, keywordCol, volume);
   // Two columns can carry the same date; the later filled cell wins. Columns
   // with nothing in them yet are left out.
   const byDate = new Map<string, number[]>();
@@ -164,9 +146,8 @@ export function parseSerpTab(values: Cell[][], today: string): RankingGrid | nul
     if (body.some((r) => position(r[c.col]) !== null)) byDate.set(keys[i]!, [...(byDate.get(keys[i]!) ?? []), c.col]);
   });
   const dates = [...byDate.keys()].sort();
-  const rows = body.map((r, i) => ({
+  const rows = body.map((r) => ({
     keyword: String(r[keywordCol]).trim(),
-    ...tags(i),
     volume: volume(r),
     positions: dates.map((d) => byDate.get(d)!.reduce<Position>((found, col) => position(r[col]) ?? found, null)),
   }));
@@ -247,14 +228,3 @@ export function keywordActions(user: { id: string; role: "OWNER" | "STRATEGY" | 
 
 /** A note on a keyword's drop, shown to everyone who opens that SERP. */
 export type KeywordMark = { date: string; location: string; keyword: string; kind: "working" | "poa"; by: string };
-
-/** Whether a keyword passes one of the quick filters, comparing its last two checks. */
-export function passes(filter: string, before: Position | undefined, now: Position | undefined): boolean {
-  const by = movement(before, now) ?? 0;
-  if (filter === "Improved") return by > 0;
-  if (filter === "Declined") return by < 0;
-  if (filter === "Top 3") return !!now && now <= 3;
-  if (filter === "Lost") return now === 0 && !!before;
-  if (filter === "New") return before === 0 && !!now;
-  return true;
-}

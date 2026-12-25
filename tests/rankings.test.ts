@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { forLocation, locationsOf, movement, parseCsv, parseSerpTab, passes, parseSheetLink, summarize } from "@/lib/rankings";
+import { forLocation, locationsOf, movement, parseCsv, parseSerpTab, parseSheetLink, summarize } from "@/lib/rankings";
 
 const serial = (day: string) => (Date.parse(day) - Date.UTC(1899, 11, 30)) / 86_400_000;
 
@@ -57,17 +57,5 @@ describe("a sheet with a column per city", () => {
 
   it("counts a keyword once across cities", () => {
     expect(summarize(grid, 3)).toMatchObject({ total: 1, improved: 2, top3: 1 });
-  });
-});
-
-describe("sheet columns used as filters", () => {
-  it("reads category and intent, carries a category down, and reads month-first dates", () => {
-    const grid = parseSerpTab(
-      [["CITY"], ["Category", "Keyword", "Keyword Classification", "Oct 31", "7 Dec"], ["Rings", "toe ring", "Buying", "4", "NA"], ["", "nose ring", "", "NA", "6"]],
-      "2026-12-25",
-    )!;
-    expect(grid.dates).toEqual(["2026-10-31", "2026-12-07"]);
-    expect(grid.rows.map((r) => r.tags)).toEqual([{ Category: "Rings", Intent: "Buying" }, { Category: "Rings", Intent: "" }]);
-    expect(grid.rows.map((r) => [passes("Lost", ...(r.positions as [number, number])), passes("New", ...(r.positions as [number, number]))])).toEqual([[true, false], [false, true]]);
   });
 });

@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { formatDayKey, formatMonth } from "@/lib/dates";
-import { TAG_NAMES, forLocation, movement, passes, summarize, type KeywordAction, type Position } from "@/lib/rankings";
+import { forLocation, movement, summarize, type KeywordAction, type Position } from "@/lib/rankings";
 import { keywordAction, syncRankingsAction } from "@/server/actions/rankings";
 import type { RankingsView } from "@/services/rankings";
 import { SheetForm } from "./sheet-form";
@@ -57,19 +57,12 @@ export function RankingsBoard({ view, canLink }: { view: RankingsView; canLink: 
   const [words, setWords] = useState("");
   const [busy, start] = useTransition();
   const [place, setPlace] = useState("");
-  const [advanced, setAdvanced] = useState(false);
-  // Chosen values of the sheet's own columns, kept per client.
-  const [chosen, setChosen] = useState<Record<string, string>>({});
   const { client } = view;
   if (!client) return <p className="card text-sm text-muted">No active clients to show yet.</p>;
 
   const places = view.grid?.locations?.map((l) => l.name) ?? [];
   const location = places.includes(place) ? place : "";
-  const whole = view.grid && forLocation(view.grid, location);
-  const choices = TAG_NAMES.map((name) => ({ name, key: `${client.id}:${name}`, values: [...new Set((whole?.rows ?? []).map((r) => r.tags?.[name]).filter((v): v is string => !!v))].sort() })).filter((c) => c.values.length > 0);
-  const active = choices.filter((c) => c.values.includes(chosen[c.key] ?? ""));
-  // These narrow the whole page; the quick buttons only narrow the table.
-  const grid = whole && { ...whole, rows: whole.rows.filter((r) => active.every((c) => r.tags?.[c.name] === chosen[c.key])) };
+  const grid = view.grid && forLocation(view.grid, location);
   // "All locations" lists each keyword once per city.
   const everywhere = places.length > 0 && !location;
 
@@ -81,7 +74,12 @@ export function RankingsBoard({ view, canLink }: { view: RankingsView; canLink: 
   const s = grid && summarize(grid, at);
   const rows = grid?.rows ?? [];
   const change = (i: number) => movement(rows[i]!.positions[at - 1], rows[i]!.positions[at]);
-  const shown = rows.filter((r) => `${r.keyword} ${r.location ?? ""}`.toLowerCase().includes(search.toLowerCase()) && passes(filter, r.positions[at - 1], r.positions[at]));
+  const shown = rows.filter((r, i) => {
+    if (!`${r.keyword} ${r.location ?? ""}`.toLowerCase().includes(search.toLowerCase())) return false;
+    const by = change(i) ?? 0;
+    const now = r.positions[at];
+    return filter === "All" || (filter === "Improved" && by > 0) || (filter === "Declined" && by < 0) || (filter === "Top 3" && !!now && now <= 3);
+  });
   const dropped = rows.map((r, i) => ({ r, by: change(i) ?? 0 })).filter((d) => d.by < 0).sort((a, b) => a.by - b.by);
   const trend = grid
     ? dates.slice(Math.max(0, at - 5), at + 1).flatMap((date, i) => {
@@ -162,31 +160,6 @@ export function RankingsBoard({ view, canLink }: { view: RankingsView; canLink: 
             </select>
           </label>
         )}
-        {choices.length > 0 && (
-          <div className="mt-3">
-            <button type="button" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)} className={chip(active.length > 0)}>
-              Advanced filters{active.length > 0 && ` (${active.length})`} {advanced ? "▴" : "▾"}
-            </button>
-            {advanced && (
-              <div className="mt-3 flex flex-wrap items-end gap-3">
-                {choices.map((c) => (
-                  <label key={c.key} className="min-w-44 text-xs text-white/60">
-                    {c.name}
-                    <select value={chosen[c.key] ?? ""} onChange={(e) => setChosen({ ...chosen, [c.key]: e.target.value })} className="mt-1 block w-full max-w-xs rounded-full border border-white/15 bg-[#141414] px-4 py-2 text-sm text-white">
-                      <option value="">All</option>
-                      {c.values.map((v) => (
-                        <option key={v} value={v}>{v}</option>
-                      ))}
-                    </select>
-                  </label>
-                ))}
-                {active.length > 0 && (
-                  <button type="button" onClick={() => setChosen({})} className={chip(false)}>Clear</button>
-                )}
-              </div>
-            )}
-          </div>
-        )}
         {view.syncedAt && (
           <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-white/60">
             <span>Connected to Google Sheet · Last synced {new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(view.syncedAt)}</span>
@@ -248,7 +221,7 @@ export function RankingsBoard({ view, canLink }: { view: RankingsView; canLink: 
             </div>
             <input value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search keywords" placeholder="Search keywords…" className="mt-3 w-full rounded-full border border-white/15 bg-transparent px-4 py-2 text-sm" />
             <div className="mt-2 flex flex-wrap gap-2">
-              {["All", "Improved", "Top 3", "Declined", "Lost", "New"].map((f) => (
+              {["All", "Improved", "Declined", "Top 3"].map((f) => (
                 <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)} className={chip(filter === f)}>{f}</button>
               ))}
             </div>
