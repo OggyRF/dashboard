@@ -70,11 +70,13 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
               <Logo tone="dark" />
             </div>
             <div className="order-3 flex w-full flex-wrap items-center gap-x-6 gap-y-3 md:order-1 md:w-auto">
-              <Clock />
-              {today && <AttendanceControl key={today.asOf} initial={today} />}
+              <div className="hd-bar contents">
+                <Clock />
+                {today && <AttendanceControl key={today.asOf} initial={today} />}
+              </div>
               {today && <PresenceHeartbeat state={today.summary.state} />}
             </div>
-            <div className="order-2 flex items-center gap-2">
+            <div className="order-2 ml-auto flex items-center gap-2">
               <NotificationBell items={notifications} unread={unreadAlerts} />
               <Link href="/profile" title="My profile" aria-label="My profile" className="rounded-full ring-2 ring-transparent transition hover:ring-brand/40">
                 <Avatar person={user} />

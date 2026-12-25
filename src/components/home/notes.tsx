@@ -18,7 +18,7 @@ export function Notes({ userId }: { userId: string }) {
   return (
     <section className="hd-tile hd-pad">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-lg font-bold">My notes</h2>
+        <h2 className="text-[13px] font-semibold">My notes</h2>
         <span className="hd-mut text-xs">Only on this laptop. Only you see this.</span>
       </div>
       <textarea

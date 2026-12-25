@@ -31,6 +31,8 @@ export type ClientBox = {
   dip: boolean;
   status: "Take action" | "Slightly down" | "Growing" | "No data yet";
   mine: boolean;
+  // Latest "already in action" or "will take action" from the last 30 days.
+  action: { label: string; note: string } | null;
 };
 
 const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
@@ -40,7 +42,8 @@ const metric = (label: string, days: number[]): Metric => {
   const last = days.slice(60);
   return { label, prev, last, prevTotal: sum(prev), lastTotal: sum(last), earlierTotal: sum(days.slice(0, 30)) };
 };
-const span = (from: string, to: string) => `${formatDayKey(from)} to ${formatDayKey(to)}`;
+const shortDay = (key: string) => formatDayKey(key, { day: "numeric", month: "short" });
+const span = (from: string, to: string) => `${shortDay(from)} – ${shortDay(to)}`;
 const rangesEnding = (end: string): Ranges => ({ prev: span(addDays(end, -59), addDays(end, -30)), last: span(addDays(end, -29), end) });
 const keysEnding = (end: string) => Array.from({ length: 90 }, (_, i) => addDays(end, i - 89));
 
@@ -68,6 +71,12 @@ async function toBoxes(user: SessionUser, clients: Awaited<ReturnType<typeof box
   const oldest = [...ends.values()].sort()[0];
   const rows = oldest ? await db.gscDailyTotal.findMany({ where: { dataSourceId: { in: sourceIds }, date: { gte: dateFromKey(addDays(oldest, -89)) } } }) : [];
   const byDay = new Map(rows.map((r) => [`${r.dataSourceId}|${keyFromDbDate(r.date)}`, r]));
+  const acted = await db.activityEvent.findMany({
+    where: { clientId: { in: clients.map((c) => c.id) }, type: { in: ["action_started", "action_planned"] }, createdAt: { gte: new Date(Date.now() - 30 * 86_400_000) } },
+    orderBy: { createdAt: "asc" },
+    select: { clientId: true, type: true, summary: true },
+  });
+  const actions = new Map(acted.map((a) => [a.clientId, { label: a.type === "action_started" ? "Already in action" : "Will take action", note: a.summary }]));
   return clients.map((c) => {
     const gscId = c.dataSources.find((s) => s.kind === "GSC")?.id;
     const end = gscId ? ends.get(gscId) : undefined;
@@ -91,6 +100,7 @@ async function toBoxes(user: SessionUser, clients: Awaited<ReturnType<typeof box
       dip: t === "dip",
       status: t === "dip" ? "Take action" : t === "down" ? "Slightly down" : t === "up" ? "Growing" : "No data yet",
       mine: c.assignments.some((a) => a.user.id === user.id),
+      action: actions.get(c.id) ?? null,
     };
   });
 }

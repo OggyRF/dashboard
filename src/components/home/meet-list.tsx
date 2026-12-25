@@ -22,7 +22,7 @@ export function MeetList({ meets, userId }: { meets: MeetView[]; userId: string 
           {m.url && <a href={m.url} target="_blank" rel="noreferrer" className="ml-2 underline">Join</a>}
         </p>
       ))}
-      <h2 className="text-lg font-bold">Meetings</h2>
+      <h2 className="text-[13px] font-semibold">Meetings</h2>
       {meets.map((m) => <Meet key={m.id} meet={m} userId={userId} />)}
     </section>
   );

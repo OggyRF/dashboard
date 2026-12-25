@@ -2,11 +2,10 @@
 
 import Link from "@/components/feedback-link";
 import { useEffect, useState, useTransition } from "react";
-import { Coffee, Info, Laptop, LogIn, LogOut, NotebookPen, Play, Timer, type LucideIcon } from "lucide-react";
+import { Coffee, Laptop, LogIn, LogOut, NotebookPen, Play, Timer, type LucideIcon } from "lucide-react";
 import { useFeedback, FeedbackButton } from "@/components/feedback";
 import { useNowSecond } from "@/components/clock";
 import { useIsDesktop } from "@/components/presence";
-import { IDLE_STOP_MINUTES } from "@/lib/attendance/presence";
 import { BREAK_ALLOWANCE_MINUTES, STATE_LABELS, type EventType } from "@/lib/attendance/compute";
 import type { TodayView } from "@/services/attendance";
 import { playScene } from "@/components/home/scene-player";
@@ -30,7 +29,7 @@ const ALLOWANCE_SECONDS = BREAK_ALLOWANCE_MINUTES * 60;
 
 // Attendance buttons and live timers. Times come from the server; the browser
 // only counts on from the server's last answer, second by second.
-export function AttendanceControl({ initial, size = "compact" }: { initial: TodayView; size?: "compact" | "large" | "banner" }) {
+export function AttendanceControl({ initial, size = "compact" }: { initial: TodayView; size?: "compact" | "banner" }) {
   const notify = useFeedback();
   const [activeAction,setActiveAction] = useState<EventType|null>(null);
   const [today, setToday] = useState(initial);
@@ -90,14 +89,13 @@ export function AttendanceControl({ initial, size = "compact" }: { initial: Toda
   const buttons = !desktop ? [] : today.allowed.map((type) => {
     const Icon = BUTTONS[type].icon;
     return (
-      <FeedbackButton key={type} busy={pending&&activeAction===type} type="button" disabled={pending || (type === "LOGIN" && today.pendingReports.length > 0)} onClick={() => press(type)} className={`${BUTTONS[type].style} ${size === "compact" ? "py-1.5" : "px-6 py-3 text-base"}`}>
+      <FeedbackButton key={type} busy={pending&&activeAction===type} type="button" disabled={pending || (type === "LOGIN" && today.pendingReports.length > 0)} onClick={() => press(type)} className={size === "compact" ? `${BUTTONS[type].style} py-1.5` : `hd-btn hd-btn-${type}`}>
         <Icon className={size === "compact" ? "h-4 w-4" : "h-5 w-5"} />
         {BUTTONS[type].label}
       </FeedbackButton>
     );
   });
   const reportLink = today.pendingReports.length > 0 ? <Link href="/attendance#work-reports" className="text-sm font-medium text-warning underline">Complete {today.pendingReports.length} pending work report(s) to start attendance</Link> : null;
-  const allowanceUsed = summary.state === "WORKING" && !today.allowed.includes("BREAK_START");
   const pill = STATE_PILL[summary.state];
 
   if (size === "compact") {
@@ -133,118 +131,27 @@ export function AttendanceControl({ initial, size = "compact" }: { initial: Toda
     );
   }
 
-  if (size === "banner") {
-    return (
-      <div className="space-y-4">
-        <div className="flex flex-wrap gap-x-12 gap-y-3">
-          <div>
-            <div className="hd-mut text-sm">Work time today</div>
-            <div className="text-4xl font-bold tabular-nums sm:text-5xl">{hms(worked)}</div>
-          </div>
-          <div>
-            <div className="hd-mut text-sm">{breakLeft < 0 ? "Break over by" : "Break left"}</div>
-            <div className={`text-4xl font-bold tabular-nums sm:text-5xl ${breakLeft < 0 ? "text-danger" : ""}`}>{ms(Math.abs(breakLeft))}</div>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          {buttons}
-          {desktop === false && <span className="hd-mut text-sm">Use your laptop to clock in</span>}
-          {reportLink}
-        </div>
-        {error && !askNote && <p role="alert" className="text-sm text-danger">{error}</p>}
-        {noteDialog}
-      </div>
-    );
-  }
-
+  // The Home banner: timers on the left, buttons on the right.
   return (
-    <div className="space-y-5">
-      <span className={`chip px-3 py-1 text-sm ${pill.pill}`}>
-        <span className={`h-2.5 w-2.5 rounded-full ${pill.dot}`} />
-        {STATE_LABELS[summary.state]}
-      </span>
-
-      {summary.state === "LOGGED_OUT" && today.stoppedAt && (
-        <div className="rounded-2xl border border-warning/30 bg-warning/10 px-5 py-4 text-sm">
-          <div className="font-semibold text-warning">Your timer stopped at {time(today.stoppedAt)}</div>
-          <div className="mt-1 text-foreground/80">
-            The dashboard lost contact with your laptop (sleep, closed tab, network or browser interruption). Time after the last signal is not counted as work. Press Log in to start again. If you are finished for the day, add your work note below.
-          </div>
-        </div>
-      )}
-
-      {summary.state === "WORKING" && (
-        <div className="rounded-2xl bg-success/8 px-6 py-5">
-          <div className="text-sm font-medium text-success">Time since log in</div>
-          <div className="mt-1 text-5xl font-extrabold tracking-tight tabular-nums">{hms(sinceLogin)}</div>
-          <div className="mt-2 text-sm text-muted">
-            {allowanceUsed ? "Today's break hour is used up." : `${ms(Math.max(0, breakLeft))} of break time left today.`}
-          </div>
-        </div>
-      )}
-
-      {summary.state === "ON_BREAK" && (
-        <div className={`rounded-2xl px-6 py-5 ${breakLeft < 0 ? "bg-danger/8" : "bg-warning/10"}`}>
-          <div className={`text-sm font-medium ${breakLeft < 0 ? "text-danger" : "text-warning"}`}>
-            {breakLeft < 0 ? "Break hour used up, over by" : "Break time left"}
-          </div>
-          <div className={`mt-1 text-5xl font-extrabold tracking-tight tabular-nums ${breakLeft < 0 ? "text-danger" : ""}`}>
-            {ms(Math.abs(breakLeft))}
-          </div>
-          <div className="mt-3 h-2 overflow-hidden rounded-full bg-white">
-            <div
-              className={`h-full rounded-full transition-[width] ${breakLeft < 0 ? "bg-danger" : "bg-warning"}`}
-              style={{ width: `${Math.min(100, (onBreak / ALLOWANCE_SECONDS) * 100)}%` }}
-            />
-          </div>
-          <div className="mt-2 text-sm text-muted">You can close your laptop during a break. Open it and press Resume when you return.</div>
-        </div>
-      )}
-
-      <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <Stat label="Logged in at" value={summary.firstLoginAt ? time(summary.firstLoginAt) : "–"} />
-        <Stat label="Worked today" value={hms(worked)} />
-        <Stat label={`Break used (of ${BREAK_ALLOWANCE_MINUTES}m)`} value={ms(onBreak)} />
-        <Stat label="Logged out at" value={summary.state === "LOGGED_OUT" && summary.lastLogoutAt ? time(summary.lastLogoutAt) : "–"} />
-      </dl>
-
-      {summary.breaks.length > 0 && (
+    <div className="flex flex-wrap items-end justify-between gap-x-11 gap-y-6">
+      <div className="flex flex-wrap gap-x-10 gap-y-3">
         <div>
-          <div className="mb-2 text-xs font-semibold tracking-wide text-muted uppercase">Breaks today</div>
-          <ul className="flex flex-wrap gap-2">
-            {summary.breaks.map((b) => (
-              <li key={String(b.start)} className="chip bg-background px-3 py-1 text-sm font-medium tabular-nums">
-                {time(b.start)} – {b.end ? time(b.end) : "now"}
-                <span className="text-muted">· {ms(b.end ? secondsBetween(b.start, b.end) : Math.max(0, (second ?? 0) - Math.floor(Date.parse(String(b.start)) / 1000)))}</span>
-              </li>
-            ))}
-          </ul>
+          <div className="hd-mut text-[13px]">Work time today</div>
+          <div className="text-[42px] leading-tight font-semibold tabular-nums">{hms(worked)}</div>
         </div>
-      )}
-
-      {desktop === false ? (
-        <div className="flex items-start gap-3 rounded-2xl bg-background px-5 py-4 text-sm">
-          <Laptop className="mt-0.5 h-5 w-5 shrink-0 text-brand" />
-          <div>
-            <div className="font-semibold">Open the dashboard on your laptop or desktop to start work.</div>
-            <div className="mt-1 text-muted">Log in, breaks and log out only work there. You can still check your time, leave and messages on your phone.</div>
-          </div>
+        <div>
+          <div className="hd-mut text-[13px]">{breakLeft < 0 ? "Break over by" : "Break left"}</div>
+          <div className={`text-[42px] leading-tight font-semibold tabular-nums ${breakLeft < 0 ? "text-danger" : ""}`}>{ms(Math.abs(breakLeft))}</div>
         </div>
-      ) : (
-        <div className="flex flex-wrap gap-3">{buttons}</div>
-      )}
-      {reportLink}
-      {error && !askNote && <p role="alert" className="text-sm text-danger">{error}</p>}
+      </div>
+      <div className="ml-auto flex flex-col items-end gap-2 text-right">
+        <div className="flex flex-wrap justify-end gap-3">{buttons}</div>
+        {summary.state === "LOGGED_OUT" && today.stoppedAt && <span className="hd-mut max-w-sm text-sm">Your timer stopped at {time(today.stoppedAt)} because the laptop went quiet. Press Log in to start again.</span>}
+        {desktop === false && <span className="hd-mut text-sm">Use your laptop to clock in</span>}
+        {reportLink}
+        {error && !askNote && <p role="alert" className="text-sm text-danger">{error}</p>}
+      </div>
       {noteDialog}
-
-      {summary.firstLoginAt && <Link href="/attendance#work-reports" className="text-sm font-semibold text-brand underline">Write or update work report</Link> }
-
-      <p className="flex items-start gap-2 border-t border-border pt-4 text-xs text-muted">
-        <Info className="mt-0.5 h-4 w-4 shrink-0" />
-        <span>
-          <strong className="font-semibold text-foreground">Keep this dashboard open on your laptop while you work.</strong> Before closing the lid for a break, press Start break. If the laptop goes quiet while you are working, the timer stops after {IDLE_STOP_MINUTES} minutes of missing signals, at the last recorded signal. Press Log in again when you are back.
-        </span>
-      </p>
     </div>
   );
 }
@@ -303,14 +210,6 @@ function WorkNoteDialog({ dayKey, initial, pending, error, onCancel, onSubmit }:
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-xl bg-background px-4 py-3.5">
-      <dt className="text-xs font-medium text-muted">{label}</dt>
-      <dd className="mt-1 text-xl font-bold tabular-nums">{value}</dd>
-    </div>
-  );
-}
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -326,9 +225,6 @@ function ms(total: number) {
   return s >= 3600 ? hms(s).replace(/^0/, "") : `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
 }
 
-function secondsBetween(a: Date | string, b: Date | string) {
-  return Math.max(0, Math.floor((Date.parse(String(b)) - Date.parse(String(a))) / 1000));
-}
 
 function time(d: Date | string) {
   return new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" }).format(new Date(d));

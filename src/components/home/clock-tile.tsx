@@ -10,9 +10,11 @@ export function ClockTile({ date }: { date: string }) {
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
   return (
     <section className="hd-tile hd-round">
-      <div className="text-3xl font-bold tabular-nums">{second === null ? "–" : `${get("hour")}:${get("minute")}`}</div>
-      <div className="text-sm font-semibold">{get("dayPeriod").toUpperCase()}</div>
-      <div className="hd-mut text-xs">{date}</div>
+      <div className="text-4xl leading-none font-semibold whitespace-nowrap tabular-nums">
+        {second === null ? "–" : `${get("hour")}:${get("minute")}`}
+        <span className="ml-1 text-sm text-brand">{get("dayPeriod").toUpperCase()}</span>
+      </div>
+      <div className="hd-mut mt-1.5 text-[13px]">{date}</div>
     </section>
   );
 }
