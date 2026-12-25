@@ -35,6 +35,11 @@ export const PERMISSIONS = {
   "strategy.edit": ["OWNER", "STRATEGY"],
   "strategy.view": ["OWNER", "STRATEGY", "EXECUTION"],
   // Off-page staff read the rankings of the clients they are assigned to.
+  // Plan of action (Aarif, 26 Dec 2026): strategists write it, assigned people
+  // see their own tasks, owners answer requests to move its due date.
+  "poa.view": ["OWNER", "STRATEGY", "EXECUTION", "OFFPAGE"],
+  "poa.edit": ["OWNER", "STRATEGY"],
+  "poa.approveDate": ["OWNER"],
   "rankings.view": ["OWNER", "STRATEGY", "EXECUTION", "OFFPAGE"],
   "tasks.manage": ["OWNER", "STRATEGY", "EXECUTION"],
   "tasks.qa": ["OWNER", "STRATEGY", "EXECUTION"],

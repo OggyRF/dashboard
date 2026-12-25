@@ -23,7 +23,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/tasks", label: "Tasks", permission: "tasks.manage", phase: 2 },
   { href: "/daily", label: "Daily task", permission: ["daily.own", "daily.assign"], phase: 2 },
   { href: "/off-page", label: "Off-page", permission: "offpage.tick", phase: 2 },
-  { href: "/poa", label: "POA", permission: "strategy.view", phase: 5 },
+  { href: "/poa", label: "POA", permission: "poa.view", phase: 2 },
   { href: "/rankings", label: "Rankings", permission: "rankings.view", phase: 2 },
   { href: "/reports", label: "Reports", permission: "reports.edit", phase: 9 },
   { href: "/team", label: "Team", permission: "users.manage", phase: 0 },
