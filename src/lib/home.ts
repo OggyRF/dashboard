@@ -60,7 +60,7 @@ export function clientActions(user: { id: string; role: Role }, people: ClientPe
   const { strategistId, managerId } = people;
   switch (user.role) {
     case "OWNER":
-      return [...(strategistId && strategistId !== user.id ? (["ask"] as const) : []), "meet"];
+      return ["ask", "meet"]; // With no strategy person assigned, "ask" goes to the group.
     case "STRATEGY":
       if (!dipping || !strategistId) return [];
       return strategistId === user.id ? ["already", "will", "meet"] : ["ping"];

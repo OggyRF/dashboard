@@ -230,7 +230,8 @@ export async function clientAction(user: SessionUser, input: unknown, ip: string
     return say("action_planned", `Will take action on ${box.name} by ${istShortDateTime(when)}.${data.note ? ` ${data.note}` : ""}`, [], "");
   }
   if (data.kind === "ask") {
-    const target = box.strategist!;
+    const target = box.strategist;
+    if (!target) return say("asked", "Hey team, what is the update on this?", [], "");
     return say("asked", `Hey ${target.name}, what is the update on this?`, strategistIds, `${user.name} asked you for an update on ${box.name}`);
   }
   if (data.kind === "ping") {

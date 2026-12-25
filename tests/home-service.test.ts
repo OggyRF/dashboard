@@ -47,7 +47,8 @@ describe("home page client boxes", () => {
     await db.client.update({ where: { id: client.id }, data: { strategicOwnerId: owner.id } });
     await db.clientAssignment.deleteMany({ where: { clientId: client.id, userId: strategist.id } });
     expect((await clientBoxes(owner))[0]!.strategist).toBeNull();
-    await expect(clientAction(owner, { clientId: client.id, face: "gsc", kind: "ask" }, null)).rejects.toThrow();
+    await clientAction(owner, { clientId: client.id, face: "gsc", kind: "ask" }, null);
+    expect((await lastMessage()).body).toContain("Hey team, what is the update on this?");
     await db.client.update({ where: { id: client.id }, data: { status: "PAUSED" } });
     expect(await clientBoxes(owner)).toEqual([]);
   });

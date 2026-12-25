@@ -122,7 +122,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
                     <b className="block font-semibold">{b.name} down {drop(b)}%</b>
                     <span className="hd-mut">{b.strategist ? `${b.strategist.name}: ${b.action ? b.action.label.toLowerCase() : "no action yet"}` : "No strategy person assigned"}</span>
                   </span>
-                  {b.strategist && b.channelId && <AskButton clientId={b.id} name={b.strategist.name.split(" ")[0]!} />}
+                  {b.channelId && <AskButton clientId={b.id} name={b.strategist?.name.split(" ")[0]} />}
                 </div>
               ))}
               {dips.length > 5 && <p className="hd-mut text-xs">{dips.length - 5} more in the client boxes below.</p>}
