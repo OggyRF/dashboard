@@ -89,3 +89,19 @@ export function sampleGa4Reports(property: string, requests: Ga4Request[]): Ga4R
     return { rows };
   });
 }
+
+// A made-up SERP tab for the preview site: three checks a month for three months.
+export function sampleSerpTab(name: string, today: string): (string | number)[][] {
+  const dates: string[] = [];
+  for (let back = 3 * 30; back >= 0; back -= 10) dates.push(addDays(today, -back));
+  const serial = (day: string) => (dateFromKey(day).getTime() - Date.UTC(1899, 11, 30)) / 86_400_000;
+  const words = [name.toLowerCase(), "services near me", "best price online", "top rated company", "how to choose", "bulk orders"];
+  return [
+    ["Keyword", "Search volume", ...dates.map(serial)],
+    ...words.map((word, w) => [
+      word,
+      Math.round(100 + hash(`${name}|${word}`) * 40) * 10,
+      ...dates.map((day) => (w === 5 && hash(`${name}|${day}`) > 0.6 ? "NA" : 1 + Math.floor(hash(word) * 14 + hash(`${name}|${word}|${day}`) * 5))),
+    ]),
+  ];
+}

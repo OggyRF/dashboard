@@ -419,6 +419,10 @@ model Client {
   channel           Channel?
   dataSources       ClientDataSource[]
   websiteMetrics    WebsiteMetric[]
+  poaPlans          PoaPlan[]
+  poaSuggestions    PoaSuggestion[]
+  // AEO and GEO work is sold on top of SEO or GMB (POA page).
+  aeoGeo            Boolean           @default(false) @map("aeo_geo")
 
   @@index([status])
   @@map("clients")
@@ -899,4 +903,69 @@ model WebsiteMetric {
 
   @@id([clientId, month])
   @@map("website_metrics")
+}
+
+// One client's plan of action for one month. Kept for good.
+model PoaPlan {
+  id          String    @id @default(cuid())
+  clientId    String    @map("client_id")
+  client      Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  month       String
+  readyAt     DateTime? @map("ready_at")
+  // Null means the 7th of the month.
+  dueDate     String?   @map("due_date")
+  // A strategist's request to move the due date, waiting for an owner.
+  requestDate String?   @map("request_date")
+  // "BOTH" or one owner's id.
+  requestTo   String?   @map("request_to")
+  requestById String?   @map("request_by_id")
+  requestAt   DateTime? @map("request_at")
+  dateNote    String?   @map("date_note")
+  tasks       PoaTask[]
+
+  @@unique([clientId, month])
+  @@map("poa_plans")
+}
+
+model PoaTask {
+  id            String    @id @default(cuid())
+  planId        String    @map("plan_id")
+  plan          PoaPlan   @relation(fields: [planId], references: [id], onDelete: Cascade)
+  section       String
+  service       String
+  name          String
+  assigneeId    String    @map("assignee_id")
+  // The project manager who passed it on, so they still see it.
+  fromId        String?   @map("from_id")
+  createdById   String    @map("created_by_id")
+  dueDate       String?   @map("due_date")
+  // NEW, ACCEPTED, DONE, or MOVED (unfinished and carried to a later month).
+  status        String    @default("NEW")
+  doneOn        String?   @map("done_on")
+  requestDate   String?   @map("request_date")
+  reply         String?
+  carriedFrom   String?   @map("carried_from")
+  movedTo       String?   @map("moved_to")
+  suggestionKey String?   @map("suggestion_key")
+  addedOn       String    @map("added_on")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  deletedAt     DateTime? @map("deleted_at")
+
+  @@index([planId])
+  @@index([assigneeId, status])
+  @@map("poa_tasks")
+}
+
+// What the strategist did with a data suggestion: LATER, IGNORED or ADDED.
+model PoaSuggestion {
+  clientId String @map("client_id")
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  key      String
+  state    String
+  month    String
+  // The suggestion as it looked, so "Saved for later" survives new data.
+  item     Json
+
+  @@id([clientId, key])
+  @@map("poa_suggestions")
 }

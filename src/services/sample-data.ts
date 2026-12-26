@@ -7,7 +7,8 @@ import { isPreview } from "@/lib/environment";
 import { forbidden, invalid } from "@/lib/errors";
 import { SAMPLE_PAGES, hash, sampleOrganicSessions } from "@/lib/sample-google";
 import type { SessionUser } from "@/services/auth";
-import { createClient } from "@/services/clients";
+import { createClient, logActivity } from "@/services/clients";
+import { SHEET_EVENT } from "@/services/rankings";
 import { addActivity } from "@/services/offpage";
 import { createTask } from "@/services/tasks";
 
@@ -117,6 +118,10 @@ export async function fillSampleData(actor: SessionUser, ip: string | null, now 
         await tx.gscDailyTotal.createMany({ data: daily });
         await tx.gscRow.createMany({ data: rows });
 
+        const sheet = `https://docs.google.com/spreadsheets/d/sample-sheet-${c.ga4.slice(-12)}/edit#gid=0`;
+        if (!(await tx.activityEvent.findFirst({ where: { clientId, type: SHEET_EVENT }, select: { id: true } }))) {
+          await logActivity(tx, clientId, actor.id, SHEET_EVENT, "Rankings sheet linked (sample)", sheet);
+        }
         const size = hash(c.ga4);
         await tx.websiteMetric.createMany({
           data: Array.from({ length: 12 }, (_, i) => {

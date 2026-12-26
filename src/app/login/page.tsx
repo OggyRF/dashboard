@@ -55,7 +55,7 @@ export default async function LoginPage() {
           {profiles.length > 0 ? (
             <>
               <h1 className="mt-2 text-3xl font-extrabold tracking-tight">Choose a profile</h1>
-              <p className="mt-2 text-sm text-muted">Test profiles on the preview site. No password needed.</p>
+              <p className="mt-2 text-sm text-muted">Preview site. No password needed.</p>
               <form action={previewLoginAction} className="mt-6 space-y-3">
                 {profiles.map((p) => (
                   <button key={p.id} type="submit" name="userId" value={p.id} className="card flex w-full items-center justify-between gap-3 text-left hover:border-brand">
