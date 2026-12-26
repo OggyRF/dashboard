@@ -8,7 +8,8 @@ import { deleteClientAction } from "@/server/actions/clients";
 import { ClientForm } from "../../client-form";
 import { TeamForm } from "./team-form";
 import { SheetForm } from "@/components/rankings/sheet-form";
-import { linkedSheet } from "@/services/rankings";
+import { locationsOf } from "@/lib/rankings";
+import { linkedSheets } from "@/services/rankings";
 
 export default async function ClientSettings({ params }: PageProps<"/clients/[clientId]/settings">) {
   const user = await requireUser();
@@ -58,7 +59,7 @@ export default async function ClientSettings({ params }: PageProps<"/clients/[cl
       {can(user.role, "strategy.edit") && (
         <section className="card lg:col-span-2">
           <h2 className="mb-1 text-lg font-bold">Rankings sheet</h2>
-          <SheetForm clientId={client.id} current={await linkedSheet(user, client.id)} />
+          <SheetForm clientId={client.id} current={await linkedSheets(user, client.id)} locations={locationsOf(client.location)} />
         </section>
       )}
       {can(user.role, "data.delete") && (

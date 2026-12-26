@@ -45,10 +45,23 @@ function Trend({ points }: { points: { date: string; value: number }[] }) {
   );
 }
 
+const QUICK = {
+  All: () => true,
+  Improved: (by) => by > 0,
+  "Top 3": (_, now) => !!now && now <= 3,
+  Declined: (by) => by < 0,
+  Lost: (_, now, before) => now === 0 && !!before,
+  New: (_, now, before) => before === 0 && !!now,
+} satisfies Record<string, (by: number, now?: Position, before?: Position) => boolean>;
+const DETAILS = [["category", "Category"], ["intent", "Intent"], ["page", "Page"]] as const;
+type Detail = (typeof DETAILS)[number][0];
+
 export function RankingsBoard({ view, canLink }: { view: RankingsView; canLink: boolean }) {
   const router = useRouter();
   const [picked, setMonth] = useState("");
-  const [filter, setFilter] = useState("All");
+  const [filter, setFilter] = useState<keyof typeof QUICK>("All");
+  const [only, setOnly] = useState<Partial<Record<Detail, string>>>({});
+  const [linking, setLinking] = useState(false);
   const [search, setSearch] = useState("");
   const [note, setNote] = useState("");
   const [sent, setSent] = useState<string[]>([]);
@@ -71,19 +84,23 @@ export function RankingsBoard({ view, canLink }: { view: RankingsView; canLink: 
   const month = months.includes(picked) ? picked : (months[0] ?? "");
   const cols = dates.map((d, i) => (d.startsWith(month) ? i : -1)).filter((i) => i >= 0);
   const at = cols.at(-1) ?? 0;
-  const s = grid && summarize(grid, at);
-  const rows = grid?.rows ?? [];
+  const every = grid?.rows ?? [];
+  const options = DETAILS.map(([field, label]) => ({ field, label, values: [...new Set(every.flatMap((r) => r[field] ?? []))].sort() })).filter((o) => o.values.length);
+  // A choice the sheet on screen does not have is ignored.
+  const chosenOf = (field: Detail) => (options.find((o) => o.field === field)?.values.includes(only[field] ?? "") ? only[field]! : "");
+  const rows = every.filter((r) => DETAILS.every(([field]) => !chosenOf(field) || r[field] === chosenOf(field)));
+  const narrowed = grid && { ...grid, rows };
+  const s = narrowed && summarize(narrowed, at);
   const change = (i: number) => movement(rows[i]!.positions[at - 1], rows[i]!.positions[at]);
+  const matches = (name: keyof typeof QUICK, i: number) => QUICK[name](change(i) ?? 0, rows[i]!.positions[at], rows[i]!.positions[at - 1]);
   const shown = rows.filter((r, i) => {
     if (!`${r.keyword} ${r.location ?? ""}`.toLowerCase().includes(search.toLowerCase())) return false;
-    const by = change(i) ?? 0;
-    const now = r.positions[at];
-    return filter === "All" || (filter === "Improved" && by > 0) || (filter === "Declined" && by < 0) || (filter === "Top 3" && !!now && now <= 3);
+    return matches(filter, i);
   });
   const dropped = rows.map((r, i) => ({ r, by: change(i) ?? 0 })).filter((d) => d.by < 0).sort((a, b) => a.by - b.by);
-  const trend = grid
+  const trend = narrowed
     ? dates.slice(Math.max(0, at - 5), at + 1).flatMap((date, i) => {
-        const value = summarize(grid, Math.max(0, at - 5) + i).average;
+        const value = summarize(narrowed, Math.max(0, at - 5) + i).average;
         return value === null ? [] : [{ date, value }];
       })
     : [];
@@ -108,7 +125,7 @@ export function RankingsBoard({ view, canLink }: { view: RankingsView; canLink: 
 
   const copy = () => {
     const quote = (v: string | number) => `"${String(v).replace(/"/g, '""').replace(/^[=+\-@]/, "'$&")}"`;
-    const lines = [["Keyword", ...(everywhere ? ["Location"] : []), "Search volume", ...cols.map((i) => dates[i]!)], ...shown.map((r) => [r.keyword, ...(everywhere ? [r.location ?? ""] : []), r.volume ?? "", ...cols.map((i) => (r.positions[i] === 0 ? "NA" : (r.positions[i] ?? "")))])];
+    const lines = [["Keyword", ...(everywhere ? ["Location"] : []), ...options.map((o) => o.label), "Search volume", ...cols.map((i) => dates[i]!)], ...shown.map((r) => [r.keyword, ...(everywhere ? [r.location ?? ""] : []), ...options.map((o) => r[o.field] ?? ""), r.volume ?? "", ...cols.map((i) => (r.positions[i] === 0 ? "NA" : (r.positions[i] ?? "")))])];
     navigator.clipboard.writeText(lines.map((l) => l.map(quote).join(",")).join("\n")).then(
       () => setNote("CSV copied."),
       () => setNote("Your browser did not allow copying."),
@@ -117,6 +134,18 @@ export function RankingsBoard({ view, canLink }: { view: RankingsView; canLink: 
 
   return (
     <div className="space-y-3">
+      {canLink && view.linked && (
+        <section className={card}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-semibold">Google Sheet tabs</h2>
+              <p className="text-xs text-white/60">{view.tabs.map((t) => t.location).filter(Boolean).join(" · ") || "One tab linked"} · one tab link for each location</p>
+            </div>
+            <button type="button" aria-expanded={linking} onClick={() => setLinking(!linking)} className={chip(false)}>Manage sheet links {linking ? "▴" : "▾"}</button>
+          </div>
+          {linking && <div className="mt-3"><SheetForm key={client.id} clientId={client.id} current={view.tabs} locations={client.locations} /></div>}
+        </section>
+      )}
       <section className={card}>
         <div className="flex flex-wrap items-end gap-4">
           <label className="min-w-56 flex-1 text-xs text-white/60">
@@ -171,10 +200,10 @@ export function RankingsBoard({ view, canLink }: { view: RankingsView; canLink: 
       </section>
 
       {view.error && <p role="alert" className="card text-sm text-danger">{view.error}</p>}
-      {(!view.sheet || view.error) && (
+      {!view.linked && (
         <section className={card}>
-          <h2 className="font-semibold">{view.sheet ? "Change the sheet link" : "No Google Sheet linked for this client"}</h2>
-          {canLink ? <div className="mt-2"><SheetForm key={client.id} clientId={client.id} current={view.sheet} /></div> : <p className="mt-1 text-sm text-white/60">Ask an owner or strategist to link it.</p>}
+          <h2 className="font-semibold">No Google Sheet linked for this client</h2>
+          {canLink ? <div className="mt-2"><SheetForm key={client.id} clientId={client.id} current={[]} locations={client.locations} /></div> : <p className="mt-1 text-sm text-white/60">Ask an owner or strategist to link it.</p>}
         </section>
       )}
 
@@ -215,16 +244,26 @@ export function RankingsBoard({ view, canLink }: { view: RankingsView; canLink: 
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h2 className="font-semibold">Keyword rankings</h2>
-                <p className="text-xs text-white/60">{s.total} keywords · {location || (everywhere ? "All locations" : "Google")} · {formatMonth(month)}</p>
+                <p className="text-xs text-white/60">{shown.length} of {every.length} rows · {location || (everywhere ? "All locations" : "Google")} · {formatMonth(month)}</p>
               </div>
               <button type="button" onClick={copy} className={chip(false)}>Copy CSV</button>
             </div>
             <input value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search keywords" placeholder="Search keywords…" className="mt-3 w-full rounded-full border border-white/15 bg-transparent px-4 py-2 text-sm" />
             <div className="mt-2 flex flex-wrap gap-2">
-              {["All", "Improved", "Declined", "Top 3"].map((f) => (
-                <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)} className={chip(filter === f)}>{f}</button>
+              {(Object.keys(QUICK) as (keyof typeof QUICK)[]).map((f) => (
+                <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)} className={chip(filter === f)}>{f} {rows.filter((_, i) => matches(f, i)).length}</button>
               ))}
             </div>
+            {options.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {options.map((o) => (
+                  <select key={o.field} aria-label={o.label} value={chosenOf(o.field)} onChange={(e) => setOnly({ ...only, [o.field]: e.target.value })} className="max-w-full rounded-full border border-white/15 bg-[#141414] px-4 py-2 text-sm text-white">
+                    <option value="">{o.label}: all</option>
+                    {o.values.map((v) => <option key={v} value={v}>{v}</option>)}
+                  </select>
+                ))}
+              </div>
+            )}
             <div className="mt-2 overflow-x-auto">
               <table className="w-full text-right text-sm [&_td]:border-b [&_td]:border-white/10 [&_td]:px-2 [&_td]:py-3 [&_th]:px-2 [&_th]:py-2 [&_th]:text-xs [&_th]:font-medium [&_th]:text-white/50">
                 <thead>
@@ -242,7 +281,10 @@ export function RankingsBoard({ view, canLink }: { view: RankingsView; canLink: 
                     const ranked = cols.map((i) => r.positions[i]).filter((p): p is number => !!p);
                     return (
                       <tr key={rows.indexOf(r)}>
-                        <td className="min-w-40 text-left">{r.keyword}</td>
+                        <td className="min-w-40 text-left">
+                          {r.keyword}
+                          <div className="text-xs text-white/50">{[r.category, r.intent, r.page].filter(Boolean).join(" · ")}</div>
+                        </td>
                         {everywhere && <td className="text-left text-white/60">{r.location}</td>}
                         <td className="text-white/60">{r.volume?.toLocaleString("en-IN") ?? "—"}</td>
                         {cols.map((i) => <td key={i} className={i === at ? "font-semibold" : "text-white/60"}>{show(r.positions[i])}</td>)}
@@ -251,6 +293,9 @@ export function RankingsBoard({ view, canLink }: { view: RankingsView; canLink: 
                       </tr>
                     );
                   })}
+                  {shown.length === 0 && (
+                    <tr><td colSpan={cols.length + 5} className="text-left text-white/60">No keywords match these filters.</td></tr>
+                  )}
                 </tbody>
               </table>
             </div>

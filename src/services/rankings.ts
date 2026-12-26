@@ -6,7 +6,7 @@ import { formatDayKey, istDateKey } from "@/lib/dates";
 import { isPreview } from "@/lib/environment";
 import { AppError, forbidden, invalid } from "@/lib/errors";
 import { GoogleError, sheetTab } from "@/lib/google/api";
-import { forLocation, keywordActions, locationsOf, movement, parseCsv, parseSerpTab, parseSheetLink, type KeywordAction, type KeywordMark, type RankingGrid } from "@/lib/rankings";
+import { combineTabs, forLocation, keywordActions, locationsOf, movement, packTabs, parseCsv, parseSerpTab, parseSheetLink, unpackTabs, type KeywordAction, type KeywordMark, type RankingGrid, type SheetTab } from "@/lib/rankings";
 import { sampleSerpTab } from "@/lib/sample-google";
 import type { SessionUser } from "@/services/auth";
 import { postMessage } from "@/services/chat";
@@ -58,23 +58,49 @@ async function sheetLinks(clientIds: string[]) {
   return links;
 }
 
-export async function linkedSheet(user: SessionUser, clientId: string): Promise<string> {
+export async function linkedSheets(user: SessionUser, clientId: string): Promise<SheetTab[]> {
   if (!can(user.role, "strategy.view")) throw forbidden();
   await requireClient(user, clientId);
-  return (await sheetLinks([clientId])).get(clientId) ?? "";
+  return unpackTabs((await sheetLinks([clientId])).get(clientId) ?? "");
 }
 
-export async function setSheet(user: SessionUser, clientId: string, input: unknown, ip: string | null) {
+const tabsSchema = z.array(z.object({ location: z.string().trim().max(60), url: z.string().trim().max(500) })).max(12);
+
+export async function setSheets(user: SessionUser, clientId: string, input: unknown, ip: string | null) {
   if (!can(user.role, "strategy.edit")) throw forbidden();
   await requireClient(user, clientId);
-  const url = z.string().trim().max(500).parse(input);
-  if (url && !parseSheetLink(url)) throw invalid("Open the SERP tab in Google Sheets and paste its full link, including the part that says gid.");
+  const tabs = tabsSchema.parse(input).filter((t) => t.location || t.url);
+  for (const t of tabs) {
+    if (!parseSheetLink(t.url)) throw invalid("Open the SERP tab in Google Sheets and paste its full link, including the part that says gid.");
+    if (tabs.length > 1 && !t.location) throw invalid("Give each tab link a location name.");
+  }
+  if (new Set(tabs.map((t) => t.location.toLowerCase())).size < tabs.length) throw invalid("Each location can have only one tab link.");
+  const url = packTabs(tabs);
   const before = (await sheetLinks([clientId])).get(clientId) ?? "";
   if (before === url) return;
   await db.$transaction(async (tx) => {
     await logActivity(tx, clientId, user.id, SHEET_EVENT, url ? "Rankings sheet linked" : "Rankings sheet unlinked", url);
-    await writeAudit(tx, { actorId: user.id, action: "client.serpSheet", entityType: "Client", entityId: clientId, before: { sheet: before || null }, after: { sheet: url || null }, ip });
+    await writeAudit(tx, { actorId: user.id, action: "client.serpSheet", entityType: "Client", entityId: clientId, before: { sheet: unpackTabs(before) }, after: { sheet: tabs }, ip });
   });
+}
+
+// A tab that cannot be read is reported and the others still show.
+async function readTabs(clientName: string, tabs: SheetTab[], today: string): Promise<{ grid: RankingGrid | null; syncedAt: number | null; error: string | null }> {
+  const read = await Promise.all(
+    tabs.map(async (t) => {
+      try {
+        return { location: t.location, ...(await readGrid(clientName, t.url, today)) };
+      } catch (e) {
+        return { location: t.location, error: tabs.length > 1 ? `${t.location}: ${problem(e)}` : problem(e) };
+      }
+    }),
+  );
+  const good = read.flatMap((r) => ("grid" in r ? [r] : []));
+  return {
+    grid: good.length === 0 ? null : tabs.length === 1 && !good[0]!.location ? good[0]!.grid : combineTabs(good),
+    syncedAt: good.length ? Math.min(...good.map((r) => r.at)) : null,
+    error: read.flatMap((r) => ("error" in r ? [r.error] : [])).join(" ") || null,
+  };
 }
 
 async function readGrid(clientName: string, url: string, today: string): Promise<{ at: number; grid: RankingGrid }> {
@@ -141,7 +167,10 @@ export type RankingsView = {
   strategist: string | null;
   manager: string | null;
   marks: KeywordMark[];
-  sheet: string;
+  /** Whether a sheet is linked. */
+  linked: boolean;
+  /** The tab links, for editors only. */
+  tabs: SheetTab[];
   grid: RankingGrid | null;
   syncedAt: number | null;
   error: string | null;
@@ -158,12 +187,13 @@ export async function rankingsView(user: SessionUser, clientId: string | undefin
   // Open on the chosen client, else the first one that has a sheet.
   const chosen = clients.find((c) => c.id === clientId) ?? clients.find((c) => links.get(c.id)) ?? clients[0];
   const { strategist, manager } = chosen ? await peopleOf(chosen.id) : { strategist: null, manager: null };
-  const link = (chosen && links.get(chosen.id)) || "";
+  const tabs = unpackTabs((chosen && links.get(chosen.id)) || "");
   const view: RankingsView = {
     clients: clients.map(({ id, name }) => ({ id, name })),
     client: chosen ? { id: chosen.id, name: chosen.name, locations: locationsOf(chosen.location), channelId: chosen.channel?.id ?? null } : null,
-    // Sheets may be open to anyone with the link, so only editors get it.
-    sheet: link && !can(user.role, "strategy.edit") ? "linked" : link,
+    linked: tabs.length > 0,
+    // Sheets may be open to anyone with the link, so only editors get them.
+    tabs: can(user.role, "strategy.edit") ? tabs : [],
     actions: keywordActions(user, strategist?.id ?? null, manager?.id ?? null),
     strategist: strategist?.name ?? null,
     manager: manager?.name ?? null,
@@ -172,13 +202,8 @@ export async function rankingsView(user: SessionUser, clientId: string | undefin
     syncedAt: null,
     error: null,
   };
-  if (!chosen || !view.sheet) return view;
-  try {
-    const { at, grid } = await readGrid(chosen.name, link, istDateKey(now));
-    return { ...view, grid, syncedAt: at };
-  } catch (e) {
-    return { ...view, error: problem(e) };
-  }
+  if (!chosen || !tabs.length) return view;
+  return { ...view, ...(await readTabs(chosen.name, tabs, istDateKey(now))) };
 }
 
 const actionSchema = z.object({

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { forLocation, locationsOf, movement, parseCsv, parseSerpTab, parseSheetLink, summarize } from "@/lib/rankings";
+import { forLocation, locationsOf, movement, parseCsv, parseSerpTab, parseSheetLink, summarize, headerDate, packTabs, unpackTabs } from "@/lib/rankings";
 
 const serial = (day: string) => (Date.parse(day) - Date.UTC(1899, 11, 30)) / 86_400_000;
 
@@ -18,8 +18,8 @@ describe("reading a SERP tab", () => {
     )!;
     expect(grid.dates).toEqual(["2025-12-21", "2026-01-01", "2026-02-10", "2026-04-30", "2026-09-30"]);
     expect(grid.rows).toEqual([
-      { keyword: "silver ring", volume: 1300, positions: [4, 3, 0, 8, 2] },
-      { keyword: "toe ring", volume: 40, positions: [0, 5, 6, null, 9] },
+      { category: "A", keyword: "silver ring", volume: 1300, positions: [4, 3, 0, 8, 2] },
+      { category: "A", keyword: "toe ring", volume: 40, positions: [0, 5, 6, null, 9] },
     ]);
     expect(summarize(grid, 2)).toMatchObject({ total: 2, declined: 2, average: 6, spread: [0, 1, 0, 0, 1] });
   });
@@ -57,5 +57,21 @@ describe("a sheet with a column per city", () => {
 
   it("counts a keyword once across cities", () => {
     expect(summarize(grid, 3)).toMatchObject({ total: 1, improved: 2, top3: 1 });
+  });
+});
+
+describe("tab links and month-first dates", () => {
+  it("reads month-first and typed-year headers, but not other words with numbers", () => {
+    expect(headerDate("Dec 7, 2026")).toEqual({ month: 11, day: 7, year: 2026 });
+    expect(headerDate("7 Dec 2026")).toEqual({ month: 11, day: 7, year: 2026 });
+    expect(headerDate("December 16th")).toEqual({ month: 11, day: 16, year: null });
+    expect([headerDate("Market 5"), headerDate("Dec 2026")]).toEqual([null, null]);
+  });
+
+  it("keeps several links in one entry that still opens the first sheet", () => {
+    const tabs = [{ location: "Mumbai", url: "https://docs.google.com/spreadsheets/d/a#gid=0" }, { location: "Pune", url: "https://docs.google.com/spreadsheets/d/a#gid=1" }];
+    expect(packTabs(tabs).startsWith(tabs[0]!.url)).toBe(true);
+    expect(unpackTabs(packTabs(tabs))).toEqual(tabs);
+    expect(unpackTabs(tabs[0]!.url)).toEqual([{ location: "", url: tabs[0]!.url }]);
   });
 });
